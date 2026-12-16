@@ -1,0 +1,6 @@
+{
+  "name": "Vanora Stays",
+  "description": "Vanora Stays — Stay Close to Nature. Luxury hillside stays, direct reservations, add-on experiences, and multi-property management in Sahastradhara, Dehradun.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

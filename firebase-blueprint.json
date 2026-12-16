@@ -1,0 +1,549 @@
+{
+  "entities": {
+    "Admin": {
+      "title": "Admin",
+      "description": "Single allowlisted owner record for Vanora Stays admin panel.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "format": "email", "maxLength": 160 },
+        "displayName": { "type": "string", "maxLength": 120 },
+        "role": { "type": "string", "enum": ["owner"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "role", "createdAt"]
+    },
+    "Property": {
+      "title": "Property",
+      "description": "An independent hospitality property managed under Vanora Stays.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "slug": { "type": "string", "maxLength": 128, "pattern": "^[a-z0-9\\-]+$" },
+        "name": { "type": "string", "maxLength": 120 },
+        "city": { "type": "string", "maxLength": 60 },
+        "tagline": { "type": "string", "maxLength": 200 },
+        "ownershipType": { "type": "string", "enum": ["owned", "partner"] },
+        "location": { "type": "string", "maxLength": 180 },
+        "address": { "type": "string", "maxLength": 300 },
+        "description": { "type": "string", "maxLength": 4000 },
+        "roomDetails": { "type": "string", "maxLength": 1500 },
+        "bedrooms": { "type": "number" },
+        "bathrooms": { "type": "number" },
+        "maxGuests": { "type": "number" },
+        "baseNightlyRate": { "type": "number" },
+        "weekendNightlyRate": { "type": "number" },
+        "cleaningFee": { "type": "number" },
+        "checkInTime": { "type": "string", "maxLength": 20 },
+        "checkOutTime": { "type": "string", "maxLength": 20 },
+        "airbnbUrl": { "type": "string", "maxLength": 400 },
+        "heroImageUrl": { "type": "string", "maxLength": 500 },
+        "isActive": { "type": "boolean" },
+        "isFeatured": { "type": "boolean" },
+        "configurationPending": { "type": "boolean" },
+        "houseRules": { "type": "array" },
+        "facilities": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "slug", "name", "ownershipType", "location", "maxGuests", "baseNightlyRate", "isActive", "createdAt", "updatedAt"]
+    },
+    "PropertyImage": {
+      "title": "PropertyImage",
+      "description": "Gallery image linked to a property.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "propertyId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "url": { "type": "string", "maxLength": 1000 },
+        "caption": { "type": "string", "maxLength": 200 },
+        "sortOrder": { "type": "number" },
+        "isPrimary": { "type": "boolean" }
+      },
+      "required": ["id", "propertyId", "url", "sortOrder"]
+    },
+    "Amenity": {
+      "title": "Amenity",
+      "description": "Amenity or facility associated with a property.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "propertyId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "maxLength": 100 },
+        "category": { "type": "string", "maxLength": 60 },
+        "description": { "type": "string", "maxLength": 240 },
+        "isHighlighted": { "type": "boolean" }
+      },
+      "required": ["id", "propertyId", "name", "category"]
+    },
+    "PricingRule": {
+      "title": "PricingRule",
+      "description": "Seasonal or special date-range nightly pricing override for a property.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "propertyId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "label": { "type": "string", "maxLength": 120 },
+        "startDate": { "type": "string", "maxLength": 10, "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+        "endDate": { "type": "string", "maxLength": 10, "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+        "nightlyRate": { "type": "number" },
+        "minNights": { "type": "number" },
+        "isActive": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "propertyId", "label", "startDate", "endDate", "nightlyRate", "isActive"]
+    },
+    "Availability": {
+      "title": "Availability",
+      "description": "Per-property per-night non-PII availability status record.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 160, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "propertyId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "date": { "type": "string", "maxLength": 10, "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+        "status": { "type": "string", "enum": ["available", "reserved", "pending", "blocked", "maintenance"] },
+        "bookingId": { "type": "string", "maxLength": 128 },
+        "userId": { "type": "string", "maxLength": 128 },
+        "holdExpiresAt": { "type": "number" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "propertyId", "date", "status", "updatedAt"]
+    },
+    "BlockedDate": {
+      "title": "BlockedDate",
+      "description": "Owner date lock range for personal use, maintenance, or external bookings.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "propertyId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "startDate": { "type": "string", "maxLength": 10, "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+        "endDate": { "type": "string", "maxLength": 10, "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+        "reasonType": { "type": "string", "enum": ["owner_personal", "maintenance", "external_airbnb"] },
+        "note": { "type": "string", "maxLength": 300 },
+        "createdByUid": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "propertyId", "startDate", "endDate", "reasonType", "createdByUid", "createdAt"]
+    },
+    "Guest": {
+      "title": "Guest",
+      "description": "Guest contact and stay profile (strictly PII-isolated).",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "maxLength": 128 },
+        "fullName": { "type": "string", "maxLength": 120 },
+        "email": { "type": "string", "format": "email", "maxLength": 160 },
+        "phone": { "type": "string", "maxLength": 24 },
+        "city": { "type": "string", "maxLength": 100 },
+        "idType": { "type": "string", "maxLength": 40 },
+        "notes": { "type": "string", "maxLength": 500 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "userId", "fullName", "email", "phone", "createdAt", "updatedAt"]
+    },
+    "Booking": {
+      "title": "Booking",
+      "description": "Reservation record distinguishing requested, reserved/pending, and confirmed bookings.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "bookingCode": { "type": "string", "maxLength": 32 },
+        "userId": { "type": "string", "maxLength": 128 },
+        "propertyId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "propertyName": { "type": "string", "maxLength": 120 },
+        "guestId": { "type": "string", "maxLength": 128 },
+        "guestName": { "type": "string", "maxLength": 120 },
+        "guestEmail": { "type": "string", "format": "email", "maxLength": 160 },
+        "guestPhone": { "type": "string", "maxLength": 24 },
+        "checkIn": { "type": "string", "maxLength": 10, "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+        "checkOut": { "type": "string", "maxLength": 10, "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+        "nights": { "type": "number" },
+        "guestsCount": { "type": "number" },
+        "adultsCount": { "type": "number" },
+        "childrenCount": { "type": "number" },
+        "paymentOption": { "type": "string", "enum": ["pre_booking", "full_payment"] },
+        "accommodationSubtotal": { "type": "number" },
+        "addonsTotal": { "type": "number" },
+        "discountAmount": { "type": "number" },
+        "totalPayable": { "type": "number" },
+        "tokenAmount": { "type": "number" },
+        "amountPaid": { "type": "number" },
+        "balanceDue": { "type": "number" },
+        "bookingStatus": { "type": "string", "enum": ["requested", "pending", "confirmed", "checked_in", "completed", "cancelled", "expired"] },
+        "paymentStatus": { "type": "string", "enum": ["Unpaid", "Pending", "Partially Paid", "Paid", "Failed", "Overdue", "Partially Refunded", "Refunded"] },
+        "manualPaymentReference": { "type": "string", "maxLength": 160 },
+        "checkInClearance": { "type": "boolean" },
+        "acceptedTokenNonRefundable": { "type": "boolean" },
+        "acceptedPolicies": { "type": "boolean" },
+        "specialRequests": { "type": "string", "maxLength": 1000 },
+        "holdExpiresAt": { "type": "number" },
+        "quoteSignature": { "type": "string", "maxLength": 128 },
+        "cancellationReason": { "type": "string", "maxLength": 500 },
+        "source": { "type": "string", "enum": ["direct_web", "owner_manual"] },
+        "locationUnlocked": { "type": "boolean" },
+        "unlockedAddress": { "type": "string", "maxLength": 500 },
+        "arrivalInstructions": { "type": "string", "maxLength": 1000 },
+        "unlockedMapLink": { "type": "string", "maxLength": 400 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "bookingCode", "userId", "propertyId", "guestName", "guestEmail", "guestPhone", "checkIn", "checkOut", "nights", "guestsCount", "paymentOption", "totalPayable", "amountPaid", "balanceDue", "bookingStatus", "paymentStatus", "acceptedPolicies", "createdAt", "updatedAt"]
+    },
+    "BookingAddon": {
+      "title": "BookingAddon",
+      "description": "Selected add-on service attached to a booking with occasion and dietary metadata.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "bookingId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "maxLength": 128 },
+        "addonId": { "type": "string", "maxLength": 128 },
+        "name": { "type": "string", "maxLength": 120 },
+        "price": { "type": "number" },
+        "quantity": { "type": "number" },
+        "requiresApproval": { "type": "boolean" },
+        "approvalStatus": { "type": "string", "enum": ["approved", "pending_approval", "declined"] },
+        "guestNote": { "type": "string", "maxLength": 400 },
+        "occasionType": { "type": "string", "maxLength": 80 },
+        "occasionDate": { "type": "string", "maxLength": 30 },
+        "referencePhotoUrl": { "type": "string", "maxLength": 1000 },
+        "chefGuestCount": { "type": "number" },
+        "mealPreferences": { "type": "string", "maxLength": 300 },
+        "dietaryNotes": { "type": "string", "maxLength": 400 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "bookingId", "userId", "addonId", "name", "price", "quantity", "approvalStatus", "createdAt"]
+    },
+    "AddonService": {
+      "title": "AddonService",
+      "description": "Optional guest experience or concierge service.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "maxLength": 120 },
+        "category": { "type": "string", "maxLength": 60 },
+        "description": { "type": "string", "maxLength": 600 },
+        "imageUrl": { "type": "string", "maxLength": 500 },
+        "bookingRequirements": { "type": "string", "maxLength": 500 },
+        "guestInstructions": { "type": "string", "maxLength": 500 },
+        "price": { "type": "number" },
+        "pricingUnit": { "type": "string", "enum": ["per_stay", "per_night", "per_person"] },
+        "propertyIds": { "type": "array" },
+        "isAvailable": { "type": "boolean" },
+        "requiresApproval": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "name", "category", "description", "price", "pricingUnit", "isAvailable", "requiresApproval"]
+    },
+    "Payment": {
+      "title": "Payment",
+      "description": "Razorpay, manual UPI submission, or verified offline payment ledger entry.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "transactionId": { "type": "string", "maxLength": 128 },
+        "bookingId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "maxLength": 128 },
+        "gateway": { "type": "string", "enum": ["razorpay", "offline_cash", "offline_upi", "offline_bank", "guest_manual_upi"] },
+        "razorpayOrderId": { "type": "string", "maxLength": 128 },
+        "razorpayPaymentId": { "type": "string", "maxLength": 128 },
+        "amount": { "type": "number" },
+        "currency": { "type": "string", "maxLength": 8 },
+        "paymentType": { "type": "string", "enum": ["token", "full", "balance", "addon"] },
+        "status": { "type": "string", "enum": ["Pending", "Paid", "Failed"] },
+        "verifiedByOwner": { "type": "boolean" },
+        "receiptNumber": { "type": "string", "maxLength": 64 },
+        "referenceNote": { "type": "string", "maxLength": 300 },
+        "screenshotUrl": { "type": "string", "maxLength": 1000 },
+        "rejectionReason": { "type": "string", "maxLength": 300 },
+        "reviewedAt": { "type": "string", "format": "date-time" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "transactionId", "bookingId", "userId", "gateway", "amount", "currency", "paymentType", "status", "verifiedByOwner", "createdAt"]
+    },
+    "Refund": {
+      "title": "Refund",
+      "description": "Cancellation request and refund tracking record.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "bookingId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "maxLength": 128 },
+        "reason": { "type": "string", "maxLength": 500 },
+        "eligibleAmount": { "type": "number" },
+        "refundedAmount": { "type": "number" },
+        "razorpayRefundId": { "type": "string", "maxLength": 128 },
+        "status": { "type": "string", "enum": ["requested", "approved", "initiated", "processed", "rejected"] },
+        "policySummary": { "type": "string", "maxLength": 400 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "bookingId", "userId", "reason", "eligibleAmount", "status", "createdAt", "updatedAt"]
+    },
+    "CancellationPolicy": {
+      "title": "CancellationPolicy",
+      "description": "Configurable pre-booking token and full-payment cancellation & refund rules.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "maxLength": 120 },
+        "paymentType": { "type": "string", "enum": ["pre_booking", "full_payment"] },
+        "fullRefundHoursBeforeCheckIn": { "type": "number" },
+        "partialRefundMinHours": { "type": "number" },
+        "partialRefundPercent": { "type": "number" },
+        "tokenNonRefundable": { "type": "boolean" },
+        "legalNotice": { "type": "string", "maxLength": 600 },
+        "isActive": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "title", "paymentType", "tokenNonRefundable", "isActive", "updatedAt"]
+    },
+    "Notification": {
+      "title": "Notification",
+      "description": "Booking confirmation, receipt, and payment reminder dispatch log.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "bookingId": { "type": "string", "maxLength": 128 },
+        "channel": { "type": "string", "enum": ["whatsapp", "sms", "email"] },
+        "triggerType": { "type": "string", "enum": ["booking_confirmation", "payment_receipt", "reminder_2_days", "reminder_1_day", "checkin_verification"] },
+        "recipient": { "type": "string", "maxLength": 160 },
+        "messagePreview": { "type": "string", "maxLength": 1200 },
+        "status": { "type": "string", "enum": ["sent", "pending_manual", "failed", "not_configured"] },
+        "providerMessageId": { "type": "string", "maxLength": 128 },
+        "errorDetail": { "type": "string", "maxLength": 300 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "bookingId", "channel", "triggerType", "recipient", "status", "createdAt"]
+    },
+    "Enquiry": {
+      "title": "Enquiry",
+      "description": "Guest stay or contact enquiry tied to Dehradun or Gurgaon destination.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "maxLength": 128 },
+        "name": { "type": "string", "maxLength": 120 },
+        "email": { "type": "string", "format": "email", "maxLength": 160 },
+        "phone": { "type": "string", "maxLength": 24 },
+        "destination": { "type": "string", "maxLength": 80 },
+        "propertyId": { "type": "string", "maxLength": 128 },
+        "checkIn": { "type": "string", "maxLength": 10 },
+        "checkOut": { "type": "string", "maxLength": 10 },
+        "guestsCount": { "type": "number" },
+        "adultsCount": { "type": "number" },
+        "childrenCount": { "type": "number" },
+        "subject": { "type": "string", "maxLength": 160 },
+        "message": { "type": "string", "maxLength": 2000 },
+        "status": { "type": "string", "enum": ["new", "in_progress", "resolved"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "userId", "name", "email", "message", "status", "createdAt"]
+    },
+    "Review": {
+      "title": "Review",
+      "description": "Verified guest stay review linked to a confirmed paid booking.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "propertyId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "bookingId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "bookingCode": { "type": "string", "maxLength": 32 },
+        "userId": { "type": "string", "maxLength": 128 },
+        "guestName": { "type": "string", "maxLength": 120 },
+        "stayDate": { "type": "string", "maxLength": 40 },
+        "rating": { "type": "number" },
+        "comment": { "type": "string", "maxLength": 1200 },
+        "isPublished": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "propertyId", "bookingId", "userId", "guestName", "rating", "comment", "isPublished", "createdAt"]
+    },
+    "AuditLog": {
+      "title": "AuditLog",
+      "description": "Immutable owner and reservation audit trail.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "actorUid": { "type": "string", "maxLength": 128 },
+        "actorEmail": { "type": "string", "maxLength": 160 },
+        "action": { "type": "string", "maxLength": 120 },
+        "targetCollection": { "type": "string", "maxLength": 60 },
+        "targetId": { "type": "string", "maxLength": 128 },
+        "summary": { "type": "string", "maxLength": 400 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "actorUid", "action", "targetCollection", "targetId", "summary", "createdAt"]
+    },
+    "Setting": {
+      "title": "Setting",
+      "description": "Vanora Stays pricing, cancellation, UPI instructions, and contact configuration.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "preBookingTokenAmount": { "type": "number" },
+        "fullPaymentDiscount": { "type": "number" },
+        "holdExpiryMinutes": { "type": "number" },
+        "fullRefundHoursBeforeCheckIn": { "type": "number" },
+        "partialRefundPercent": { "type": "number" },
+        "whatsappNumber": { "type": "string", "maxLength": 32 },
+        "contactEmail": { "type": "string", "maxLength": 160 },
+        "ownerDisplayName": { "type": "string", "maxLength": 120 },
+        "enableManualPaymentInstructions": { "type": "boolean" },
+        "upiId": { "type": "string", "maxLength": 120 },
+        "upiPayeeName": { "type": "string", "maxLength": 120 },
+        "manualPaymentInstructions": { "type": "string", "maxLength": 800 },
+        "googleAnalyticsId": { "type": "string", "maxLength": 40 },
+        "googleSiteVerification": { "type": "string", "maxLength": 120 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "preBookingTokenAmount", "fullPaymentDiscount", "holdExpiryMinutes", "updatedAt"]
+    },
+    "PropertyLocation": {
+      "title": "PropertyLocation",
+      "description": "Owner-only exact street address and arrival directions hidden from guests until full payment verification.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "propertyId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "exactAddress": { "type": "string", "maxLength": 500 },
+        "mapLink": { "type": "string", "maxLength": 400 },
+        "arrivalInstructions": { "type": "string", "maxLength": 1000 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "propertyId", "exactAddress", "updatedAt"]
+    },
+    "ChatThread": {
+      "title": "ChatThread",
+      "description": "Guest-to-host fast chat thread with 40-minute reply SLA tracking and WhatsApp/admin fallback state.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "maxLength": 128 },
+        "guestName": { "type": "string", "maxLength": 120 },
+        "guestEmail": { "type": "string", "format": "email", "maxLength": 160 },
+        "propertyId": { "type": "string", "maxLength": 128 },
+        "destination": { "type": "string", "maxLength": 80 },
+        "status": { "type": "string", "enum": ["open", "needs_fallback", "resolved"] },
+        "lastMessageText": { "type": "string", "maxLength": 1000 },
+        "lastSenderRole": { "type": "string", "enum": ["guest", "admin"] },
+        "firstGuestMessageAtMs": { "type": "number" },
+        "adminRepliedAtMs": { "type": "number" },
+        "slaDeadlineAtMs": { "type": "number" },
+        "slaMinutes": { "type": "number" },
+        "escalatedToWhatsapp": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "userId", "guestName", "guestEmail", "status", "lastSenderRole", "slaMinutes", "createdAt", "updatedAt"]
+    },
+    "ChatMessage": {
+      "title": "ChatMessage",
+      "description": "Individual message inside a guest-host chat thread.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "threadId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "senderUid": { "type": "string", "maxLength": 128 },
+        "senderRole": { "type": "string", "enum": ["guest", "admin"] },
+        "senderName": { "type": "string", "maxLength": 120 },
+        "text": { "type": "string", "maxLength": 1200 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "threadId", "senderUid", "senderRole", "senderName", "text", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/admins/{adminId}": {
+      "schema": { "$ref": "#/entities/Admin" },
+      "description": "Allowlisted single owner administrator document."
+    },
+    "/properties/{propertyId}": {
+      "schema": { "$ref": "#/entities/Property" },
+      "description": "Multi-property catalog (Dehradun, Gurgaon, and additional residences)."
+    },
+    "/propertyImages/{imageId}": {
+      "schema": { "$ref": "#/entities/PropertyImage" },
+      "description": "Property photo gallery items."
+    },
+    "/amenities/{amenityId}": {
+      "schema": { "$ref": "#/entities/Amenity" },
+      "description": "Amenities and facilities per property."
+    },
+    "/pricingRules/{ruleId}": {
+      "schema": { "$ref": "#/entities/PricingRule" },
+      "description": "Seasonal or special date pricing overrides."
+    },
+    "/availability/{availabilityId}": {
+      "schema": { "$ref": "#/entities/Availability" },
+      "description": "Non-PII per-night availability status slots."
+    },
+    "/blockedDates/{blockId}": {
+      "schema": { "$ref": "#/entities/BlockedDate" },
+      "description": "Owner date locks (personal, maintenance, external reservations)."
+    },
+    "/guests/{guestId}": {
+      "schema": { "$ref": "#/entities/Guest" },
+      "description": "Guest contact records with strict PII isolation."
+    },
+    "/bookings/{bookingId}": {
+      "schema": { "$ref": "#/entities/Booking" },
+      "description": "Customer and owner-created reservations."
+    },
+    "/bookingAddons/{bookingAddonId}": {
+      "schema": { "$ref": "#/entities/BookingAddon" },
+      "description": "Add-on service line items linked to a booking."
+    },
+    "/addonServices/{addonId}": {
+      "schema": { "$ref": "#/entities/AddonService" },
+      "description": "Configurable add-on experiences catalog."
+    },
+    "/payments/{paymentId}": {
+      "schema": { "$ref": "#/entities/Payment" },
+      "description": "Payment gateway, manual UPI reference, and offline verified payment records."
+    },
+    "/refunds/{refundId}": {
+      "schema": { "$ref": "#/entities/Refund" },
+      "description": "Cancellation requests and refund tracking."
+    },
+    "/cancellationPolicies/{policyId}": {
+      "schema": { "$ref": "#/entities/CancellationPolicy" },
+      "description": "Configurable cancellation and refund policies."
+    },
+    "/notifications/{notificationId}": {
+      "schema": { "$ref": "#/entities/Notification" },
+      "description": "WhatsApp, SMS, and email dispatch logs."
+    },
+    "/enquiries/{enquiryId}": {
+      "schema": { "$ref": "#/entities/Enquiry" },
+      "description": "Customer stay and contact enquiries."
+    },
+    "/reviews/{reviewId}": {
+      "schema": { "$ref": "#/entities/Review" },
+      "description": "Verified guest reviews."
+    },
+    "/auditLogs/{logId}": {
+      "schema": { "$ref": "#/entities/AuditLog" },
+      "description": "Owner and booking audit trail."
+    },
+    "/settings/{settingId}": {
+      "schema": { "$ref": "#/entities/Setting" },
+      "description": "Global booking, token, discount, manual payment, and cancellation settings."
+    },
+    "/propertyLocations/{propertyId}": {
+      "schema": { "$ref": "#/entities/PropertyLocation" },
+      "description": "Owner-isolated exact property address & arrival directions unlocked only upon full payment."
+    },
+    "/chatThreads/{threadId}": {
+      "schema": { "$ref": "#/entities/ChatThread" },
+      "description": "Guest fast chat threads with 40-minute reply SLA."
+    },
+    "/chatThreads/{threadId}/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/ChatMessage" },
+      "description": "Messages belonging to a guest-host chat thread."
+    }
+  }
+}
