@@ -2,10 +2,13 @@ import 'dotenv/config';
 import crypto from 'crypto';
 import fs from 'fs';
 import path from 'path';
+import { fileURLToPath } from 'url';
 import express, { type NextFunction, type Request, type Response } from 'express';
-import { getApp, getApps, initializeApp } from 'firebase-admin/app';
+import { cert, getApp, getApps, initializeApp } from 'firebase-admin/app';
 import { getAuth, type DecodedIdToken } from 'firebase-admin/auth';
 import Razorpay from 'razorpay';
+
+const __serverDir = path.dirname(fileURLToPath(import.meta.url));
 
 interface FirebaseAppletConfig {
   projectId: string;
@@ -13,16 +16,35 @@ interface FirebaseAppletConfig {
 }
 
 function loadFirebaseConfig(): FirebaseAppletConfig {
-  const configPath = path.resolve(process.cwd(), 'firebase-applet-config.json');
-  if (fs.existsSync(configPath)) {
-    return JSON.parse(fs.readFileSync(configPath, 'utf-8')) as FirebaseAppletConfig;
+  const candidates = [
+    path.resolve(process.cwd(), 'firebase-applet-config.json'),
+    path.resolve(__serverDir, 'firebase-applet-config.json'),
+    path.resolve(__serverDir, '..', 'firebase-applet-config.json'),
+  ];
+  for (const configPath of candidates) {
+    if (fs.existsSync(configPath)) {
+      return JSON.parse(fs.readFileSync(configPath, 'utf-8')) as FirebaseAppletConfig;
+    }
   }
   return { projectId: process.env.FIREBASE_PROJECT_ID || '' };
 }
 
 const fbConfig = loadFirebaseConfig();
-if (fbConfig.projectId && !getApps().length) {
-  initializeApp({ projectId: fbConfig.projectId });
+if (!getApps().length) {
+  const serviceAccountRaw = process.env.FIREBASE_SERVICE_ACCOUNT_JSON?.trim();
+  if (serviceAccountRaw) {
+    try {
+      const parsed = JSON.parse(serviceAccountRaw);
+      initializeApp({
+        credential: cert(parsed),
+        projectId: fbConfig.projectId || parsed.project_id,
+      });
+    } catch {
+      if (fbConfig.projectId) initializeApp({ projectId: fbConfig.projectId });
+    }
+  } else if (fbConfig.projectId) {
+    initializeApp({ projectId: fbConfig.projectId });
+  }
 }
 
 const OWNER_EMAIL = (process.env.OWNER_EMAIL || 'smathur072002@gmail.com').toLowerCase().trim();
@@ -132,6 +154,12 @@ function safeTimingEqual(a: string, b: string): boolean {
 async function startServer() {
   const app = express();
   app.set('trust proxy', 1);
+  app.disable('x-powered-by');
+  app.use((_req: Request, res: Response, next: NextFunction) => {
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+    next();
+  });
 
   // Razorpay Webhook must receive raw body before express.json()
   app.post('/api/payments/webhook', express.raw({ type: 'application/json' }), (req: Request, res: Response) => {
@@ -750,13 +778,15 @@ async function startServer() {
   });
 
   // SEO: Robots & Sitemap
-  app.get('/robots.txt', (_req: Request, res: Response) => {
-    const baseUrl = process.env.APP_URL || 'https://stayvanora.com';
+  app.get('/robots.txt', (req: Request, res: Response) => {
+    const rawBase = process.env.APP_URL || `${req.protocol}://${req.get('host')}` || 'https://stayvanora.com';
+    const baseUrl = rawBase.replace(/\/+$/, '');
     res.type('text/plain').send(`User-agent: *\nAllow: /\nDisallow: /admin\nSitemap: ${baseUrl}/sitemap.xml\n`);
   });
 
-  app.get('/sitemap.xml', (_req: Request, res: Response) => {
-    const baseUrl = process.env.APP_URL || 'https://stayvanora.com';
+  app.get('/sitemap.xml', (req: Request, res: Response) => {
+    const rawBase = process.env.APP_URL || `${req.protocol}://${req.get('host')}` || 'https://stayvanora.com';
+    const baseUrl = rawBase.replace(/\/+$/, '');
     const routes = [
       '/',
       '/properties',
@@ -765,6 +795,7 @@ async function startServer() {
       '/book',
       '/experiences',
       '/offers',
+      '/banner',
       '/about',
       '/contact',
       '/policies/cancellation',
@@ -783,8 +814,19 @@ async function startServer() {
 </urlset>`);
   });
 
-  // Vite Dev Middleware or Static Production Build
-  if (process.env.NODE_ENV !== 'production') {
+  // Return clean JSON 404 for unknown API routes before SPA fallback
+  app.all('/api/*', (_req: Request, res: Response) => {
+    res.status(404).json({ error: 'API endpoint not found.' });
+  });
+
+  // Vite Dev Middleware (AI Studio / local dev) or Static Production Build (Hostinger / Cloud Run)
+  const entryScript = path.basename(process.argv[1] || '');
+  const isProduction =
+    process.env.NODE_ENV === 'production' ||
+    process.env.HOSTINGER === 'true' ||
+    entryScript === 'server.js';
+
+  if (!isProduction) {
     const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
       server: {
@@ -837,10 +879,34 @@ async function startServer() {
     });
     app.use(vite.middlewares);
   } else {
-    const distPath = path.resolve(process.cwd(), 'dist');
-    app.use(express.static(distPath));
+    const distCandidates = [
+      path.resolve(process.cwd(), 'dist'),
+      __serverDir,
+      path.resolve(process.cwd()),
+    ];
+    const distPath =
+      distCandidates.find((dir) => fs.existsSync(path.join(dir, 'index.html'))) ||
+      path.resolve(process.cwd(), 'dist');
+    const indexHtmlPath = path.join(distPath, 'index.html');
+    app.use(
+      express.static(distPath, {
+        maxAge: '7d',
+        setHeaders: (res, filePath) => {
+          if (filePath.endsWith('.html')) {
+            res.setHeader('Cache-Control', 'no-cache');
+          } else if (filePath.includes(`${path.sep}assets${path.sep}`) && !filePath.includes('aistudio')) {
+            res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+          }
+        },
+      })
+    );
     app.get('*', (_req: Request, res: Response) => {
-      res.sendFile(path.join(distPath, 'index.html'));
+      if (!fs.existsSync(indexHtmlPath)) {
+        res.status(503).send('Application build not found. Run npm run build first.');
+        return;
+      }
+      res.setHeader('Cache-Control', 'no-cache');
+      res.sendFile(indexHtmlPath);
     });
   }
 

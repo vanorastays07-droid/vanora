@@ -205,7 +205,7 @@ export function BookingPage() {
     setGuestsCount(safeAdults + safeChildren);
   }
 
-  // Authoritative server-side quote calculation
+  // Authoritative server-side quote calculation (with static-hosting fallback for manual/enquiry flow)
   useEffect(() => {
     if (!property || stayDates.length === 0) {
       setQuote(null);
@@ -214,6 +214,84 @@ export function BookingPage() {
     let cancelled = false;
     setQuoteLoading(true);
     setQuoteError('');
+
+    const computeStaticFallbackQuote = (): ServerQuoteResponse => {
+      const activeRules = pricingRules.filter((r) => r.propertyId === property.id && r.isActive);
+      const baseRate = Math.max(0, Number(property.baseNightlyRate || 0));
+      const weekendRate = Math.max(0, Number(property.weekendNightlyRate ?? baseRate));
+      const cleaningFee = Math.max(0, Number(property.cleaningFee || 0));
+
+      const nightlyBreakdown = stayDates.map((dateStr) => {
+        const rule = activeRules.find((r) => dateStr >= r.startDate && dateStr <= r.endDate);
+        if (rule) {
+          return { date: dateStr, rate: Math.max(0, Number(rule.nightlyRate)), ruleLabel: rule.label };
+        }
+        const day = new Date(`${dateStr}T00:00:00Z`).getUTCDay();
+        const isWeekend = day === 5 || day === 6;
+        return {
+          date: dateStr,
+          rate: isWeekend ? weekendRate : baseRate,
+          ruleLabel: isWeekend && weekendRate !== baseRate ? 'Weekend Rate' : 'Standard Rate',
+        };
+      });
+
+      const accommodationSubtotal = nightlyBreakdown.reduce((sum, n) => sum + n.rate, 0);
+      const catalogMap = new Map(addons.map((a) => [a.id, a]));
+      const addonLineItems = Object.values(selectedAddons)
+        .map((sel) => {
+          const addon = catalogMap.get(sel.addonId);
+          if (!addon || !addon.isAvailable) return null;
+          const qty = Math.max(1, Math.min(20, Number(sel.quantity || 1)));
+          const unitPrice = Math.max(0, Number(addon.price || 0));
+          let lineTotal = unitPrice * qty;
+          if (addon.pricingUnit === 'per_night') lineTotal = unitPrice * stayDates.length * qty;
+          else if (addon.pricingUnit === 'per_person') lineTotal = unitPrice * guestsCount * qty;
+          return {
+            addonId: addon.id,
+            name: addon.name,
+            unitPrice,
+            quantity: qty,
+            lineTotal,
+            requiresApproval: Boolean(addon.requiresApproval || unitPrice === 0),
+            guestNote: sel.guestNote ? String(sel.guestNote).slice(0, 400) : undefined,
+          };
+        })
+        .filter((x): x is NonNullable<typeof x> => Boolean(x));
+
+      const addonsSubtotal = addonLineItems.reduce((sum, item) => sum + item.lineTotal, 0);
+      const hasPendingAddonPricing = addonLineItems.some((item) => item.unitPrice === 0);
+      const configuredToken = Math.max(0, Number(settings.preBookingTokenAmount ?? 999));
+      const configuredDiscount = Math.max(0, Number(settings.fullPaymentDiscount ?? 1000));
+      const holdMinutes = Math.max(5, Math.min(60, Number(settings.holdExpiryMinutes ?? 15)));
+      const grossBeforeDiscount = accommodationSubtotal + cleaningFee + addonsSubtotal;
+      const discountAmount =
+        paymentOption === 'full_payment' ? Math.min(configuredDiscount, accommodationSubtotal) : 0;
+      const totalPayable = Math.max(0, grossBeforeDiscount - discountAmount);
+      const tokenAmount = paymentOption === 'pre_booking' ? Math.min(configuredToken, totalPayable) : 0;
+      const dueNow = paymentOption === 'full_payment' ? totalPayable : tokenAmount;
+
+      return {
+        propertyId: property.id,
+        checkIn,
+        checkOut,
+        nights: stayDates.length,
+        guestsCount,
+        paymentOption,
+        nightlyBreakdown,
+        accommodationSubtotal,
+        cleaningFee,
+        addonsSubtotal,
+        hasPendingAddonPricing,
+        addonLineItems,
+        discountAmount,
+        totalPayable,
+        tokenAmount,
+        dueNow,
+        balanceAtProperty: Math.max(0, totalPayable - dueNow),
+        expiresAt: Date.now() + holdMinutes * 60 * 1000,
+        quoteSignature: 'static-fallback',
+      };
+    };
 
     fetch('/api/bookings/quote', {
       method: 'POST',
@@ -237,11 +315,20 @@ export function BookingPage() {
       }),
     })
       .then(async (r) => {
+        const isJson = r.headers.get('content-type')?.includes('application/json');
+        if (!isJson && (r.status === 404 || r.ok)) {
+          if (!cancelled) setQuote(computeStaticFallbackQuote());
+          return;
+        }
         const data = await r.json();
         if (!r.ok) throw new Error(data.error || 'Could not compute pricing quote.');
         if (!cancelled) setQuote(data as ServerQuoteResponse);
       })
       .catch((err) => {
+        if (err instanceof TypeError || (err instanceof Error && err.message.includes('Unexpected token'))) {
+          if (!cancelled) setQuote(computeStaticFallbackQuote());
+          return;
+        }
         if (!cancelled) setQuoteError(err instanceof Error ? err.message : 'Quote calculation failed.');
       })
       .finally(() => {
@@ -251,7 +338,7 @@ export function BookingPage() {
     return () => {
       cancelled = true;
     };
-  }, [property, checkIn, checkOut, guestsCount, paymentOption, selectedAddons, pricingRules, addons, settings, stayDates.length]);
+  }, [property, checkIn, checkOut, guestsCount, paymentOption, selectedAddons, pricingRules, addons, settings, stayDates]);
 
   function toggleAddon(addonId: string) {
     setSelectedAddons((prev) => {
@@ -498,6 +585,13 @@ export function BookingPage() {
           quoteSignature: quote.quoteSignature,
         }),
       });
+
+      const isJson = orderResp.headers.get('content-type')?.includes('application/json');
+      if (!isJson) {
+        setCreatedHold({ ...holdInfo, razorpayConfigMissing: true });
+        setSubmitting(false);
+        return;
+      }
 
       const orderData = await orderResp.json();
       if (orderResp.status === 503 && orderData.code === 'RAZORPAY_NOT_CONFIGURED') {

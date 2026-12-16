@@ -349,6 +349,9 @@ export function AdminFinanceAndOps({
         ? `Welcome to Vanora Stays (${bk.propertyName}) today! Booking ${bk.bookingCode}: Balance due before key handover is ₹${bk.balanceDue}.`
         : `Booking ${bk.bookingCode} confirmation & payment receipt: Paid ₹${bk.amountPaid}, Balance ₹${bk.balanceDue}.`;
 
+    const waDigits = (bk.guestPhone || '').replace(/\D/g, '');
+    const fallbackWaUrl = waDigits ? `https://wa.me/${waDigits}?text=${encodeURIComponent(message)}` : '';
+
     try {
       const idToken = await getIdToken();
       const resp = await fetch('/api/notifications/dispatch', {
@@ -362,7 +365,16 @@ export function AdminFinanceAndOps({
           message,
         }),
       });
-      const data = await resp.json();
+      const isJson = resp.headers.get('content-type')?.includes('application/json');
+      const data = isJson
+        ? await resp.json()
+        : {
+            status: 'not_configured',
+            manualFallbackText: message,
+            waMeUrl: fallbackWaUrl,
+            errorDetail: 'Automated notification server endpoint is unavailable on static hosting; using manual fallback.',
+          };
+
       await logNotificationAttempt({
         bookingId: bk.id,
         channel,
@@ -376,13 +388,19 @@ export function AdminFinanceAndOps({
       if (data.status !== 'sent') {
         setManualFallback({
           text: data.manualFallbackText || message,
-          waUrl: data.waMeUrl || '',
+          waUrl: data.waMeUrl || fallbackWaUrl,
           error: data.errorDetail,
         });
       } else {
         setMsg(`Notification sent via ${channel}.`);
       }
       await onRefresh();
+    } catch {
+      setManualFallback({
+        text: message,
+        waUrl: fallbackWaUrl,
+        error: 'Unable to reach notification API; use WhatsApp Web or manual copy below.',
+      });
     } finally {
       setBusy(false);
     }

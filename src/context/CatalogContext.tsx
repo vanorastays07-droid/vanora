@@ -67,7 +67,11 @@ export function CatalogProvider({ children }: { children: ReactNode }) {
       const [catalog, intResp] = await Promise.all([
         fetchPublicCatalog(),
         fetch('/api/config/integrations')
-          .then((r) => (r.ok ? (r.json() as Promise<IntegrationStatus>) : DEFAULT_INTEGRATIONS))
+          .then((r) =>
+            r.ok && r.headers.get('content-type')?.includes('application/json')
+              ? (r.json() as Promise<IntegrationStatus>)
+              : DEFAULT_INTEGRATIONS
+          )
           .catch(() => DEFAULT_INTEGRATIONS),
       ]);
       setProperties(catalog.properties);
