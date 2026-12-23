@@ -31,6 +31,7 @@ export function Layout({ children }: { children: ReactNode }) {
     { label: 'Properties', to: '/properties' },
     { label: 'Experiences', to: '/experiences' },
     { label: 'Offers', to: '/offers' },
+    { label: 'Journal', to: '/blog' },
     { label: 'About', to: '/about' },
     { label: 'Contact', to: '/contact' },
   ];
@@ -168,7 +169,9 @@ export function Layout({ children }: { children: ReactNode }) {
                 <li><Link to="/about" className="hover:text-[#1D231F]">About Vanora Stays</Link></li>
                 <li><Link to="/contact" className="hover:text-[#1D231F]">Contact Us</Link></li>
                 <li><Link to="/banner" className="hover:text-[#1D231F]">728×90 Brand Banner</Link></li>
+                <li><Link to="/blog" className="hover:text-[#1D231F]">Journal &amp; Travel Guides</Link></li>
                 <li><Link to="/admin" className="hover:text-[#1D231F]">Owner Portal</Link></li>
+                <li><Link to="/team-admin/login" className="hover:text-[#1D231F]">Team Portal</Link></li>
               </ul>
             </div>
 

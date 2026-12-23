@@ -1,21 +1,55 @@
 # Prevent directory browsing on Hostinger Apache / LiteSpeed
 Options -Indexes
+DirectoryIndex index.html
+
+# Block accidental public access to backend files, env files, configs, and team data
+<FilesMatch "^(server\.js|server\.ts|package\.json|package-lock\.json|bun\.lock|firestore\.rules|firebase-blueprint\.json|HOSTINGER_DEPLOY\.md)$">
+  <IfModule mod_authz_core.c>
+    Require all denied
+  </IfModule>
+  <IfModule !mod_authz_core.c>
+    Order allow,deny
+    Deny from all
+  </IfModule>
+</FilesMatch>
+
+<FilesMatch "(^\.env|\.map$)">
+  <IfModule mod_authz_core.c>
+    Require all denied
+  </IfModule>
+  <IfModule !mod_authz_core.c>
+    Order allow,deny
+    Deny from all
+  </IfModule>
+</FilesMatch>
 
 <IfModule mod_rewrite.c>
   RewriteEngine On
   RewriteBase /
+
+  # Optional HTTPS redirect (uncomment if not already enabled in Hostinger hPanel SSL settings)
+  # RewriteCond %{HTTPS} !=on
+  # RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [L,R=301]
+
+  # Block direct access to local data directory or hidden files (except .well-known for SSL)
+  RewriteRule ^data(/|$) - [F,L]
+  RewriteRule ^(?!\.well-known/)\..* - [F,L]
 
   # Do not rewrite existing files or directories
   RewriteCond %{REQUEST_FILENAME} -f [OR]
   RewriteCond %{REQUEST_FILENAME} -d
   RewriteRule ^ - [L]
 
-  # Do not rewrite API paths if reverse-proxied to Node
+  # Do not rewrite API paths if reverse-proxied to Node.js
   RewriteCond %{REQUEST_URI} ^/api/ [NC]
   RewriteRule ^ - [L]
 
-  # Route all React SPA paths (e.g. /properties/dehradun, /book, /admin, /banner) to index.html
+  # Route all React SPA paths (/properties/*, /book, /blog/*, /admin, /team-admin/*, /banner) to index.html
   RewriteRule ^ /index.html [L]
+</IfModule>
+
+<IfModule mod_deflate.c>
+  AddOutputFilterByType DEFLATE text/html text/plain text/xml text/css text/javascript application/javascript application/json image/svg+xml
 </IfModule>
 
 <IfModule mod_headers.c>
@@ -26,7 +60,11 @@ Options -Indexes
     Header set Cache-Control "no-cache, no-store, must-revalidate"
   </FilesMatch>
 
-  <FilesMatch "\.(js|css|woff2|webp|jpg|jpeg|png|svg)$">
+  <FilesMatch "^(robots\.txt|sitemap\.xml)$">
+    Header set Cache-Control "public, max-age=3600"
+  </FilesMatch>
+
+  <FilesMatch "\.(js|css|woff2|webp|jpg|jpeg|png|JPG|PNG|svg)$">
     Header set Cache-Control "public, max-age=2592000"
   </FilesMatch>
 </IfModule>

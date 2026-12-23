@@ -7,6 +7,8 @@ import express, { type NextFunction, type Request, type Response } from 'express
 import { cert, getApp, getApps, initializeApp } from 'firebase-admin/app';
 import { getAuth, type DecodedIdToken } from 'firebase-admin/auth';
 import Razorpay from 'razorpay';
+import { createTeamPortalRouter } from './server/teamPortalRouter.ts';
+import { teamPortalStore } from './server/teamPortalStore.ts';
 
 const __serverDir = path.dirname(fileURLToPath(import.meta.url));
 
@@ -777,11 +779,14 @@ async function startServer() {
     }
   });
 
+  // Independent Team Admin Portal & Public Blog API
+  app.use(createTeamPortalRouter());
+
   // SEO: Robots & Sitemap
   app.get('/robots.txt', (req: Request, res: Response) => {
     const rawBase = process.env.APP_URL || `${req.protocol}://${req.get('host')}` || 'https://stayvanora.com';
     const baseUrl = rawBase.replace(/\/+$/, '');
-    res.type('text/plain').send(`User-agent: *\nAllow: /\nDisallow: /admin\nSitemap: ${baseUrl}/sitemap.xml\n`);
+    res.type('text/plain').send(`User-agent: *\nAllow: /\nDisallow: /admin\nDisallow: /team-admin\nSitemap: ${baseUrl}/sitemap.xml\n`);
   });
 
   app.get('/sitemap.xml', (req: Request, res: Response) => {
@@ -795,17 +800,19 @@ async function startServer() {
       '/book',
       '/experiences',
       '/offers',
+      '/blog',
       '/banner',
       '/about',
       '/contact',
       '/policies/cancellation',
       '/policies/privacy',
       '/policies/terms',
+      ...teamPortalStore.getPublishedSlugs().map((slug) => `/blog/${slug}`),
     ];
     const urls = routes
       .map(
         (route) =>
-          `<url><loc>${baseUrl}${route}</loc><changefreq>weekly</changefreq><priority>${route === '/' ? '1.0' : '0.8'}</priority></url>`
+          `<url><loc>${baseUrl}${route}</loc><changefreq>weekly</changefreq><priority>${route === '/' ? '1.0' : route.startsWith('/blog/') ? '0.7' : '0.8'}</priority></url>`
       )
       .join('\n  ');
     res.type('application/xml').send(`<?xml version="1.0" encoding="UTF-8"?>
@@ -888,8 +895,27 @@ async function startServer() {
       distCandidates.find((dir) => fs.existsSync(path.join(dir, 'index.html'))) ||
       path.resolve(process.cwd(), 'dist');
     const indexHtmlPath = path.join(distPath, 'index.html');
+
+    // Never expose bundled server code, sourcemaps, dotfiles, or local team data store publicly
+    app.use((req: Request, res: Response, next: NextFunction) => {
+      const p = req.path.toLowerCase();
+      if (
+        p === '/server.js' ||
+        p === '/server.ts' ||
+        p === '/data' ||
+        p.startsWith('/data/') ||
+        p.startsWith('/.') ||
+        p.endsWith('.map')
+      ) {
+        res.status(404).send('Not found');
+        return;
+      }
+      next();
+    });
+
     app.use(
       express.static(distPath, {
+        dotfiles: 'deny',
         maxAge: '7d',
         setHeaders: (res, filePath) => {
           if (filePath.endsWith('.html')) {
@@ -911,9 +937,20 @@ async function startServer() {
   }
 
   const port = Number(process.env.PORT || 3000);
-  app.listen(port, '0.0.0.0', () => {
+  const httpServer = app.listen(port, '0.0.0.0', () => {
     console.log(`Vanora Stays server running on port ${port}`);
   });
+
+  // Graceful shutdown for Hostinger Passenger / PM2 / container restarts
+  const shutdown = (signal: string) => {
+    console.log(`Received ${signal}, shutting down Vanora Stays server...`);
+    httpServer.close(() => {
+      process.exit(0);
+    });
+    setTimeout(() => process.exit(0), 5000).unref();
+  };
+  process.on('SIGTERM', () => shutdown('SIGTERM'));
+  process.on('SIGINT', () => shutdown('SIGINT'));
 }
 
 startServer();
