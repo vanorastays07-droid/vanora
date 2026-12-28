@@ -37,6 +37,8 @@ import {
   adminUnlockBookingLocation,
   adminUpdateBooking,
   deleteAmenity,
+  deleteDeactivatedProperties,
+  deleteProperty,
   deletePropertyImage,
   fetchAdminChatThreads,
   fetchAdminDashboardData,
@@ -106,6 +108,8 @@ export function AdminPage() {
   const [section, setSection] = useState<AdminSection>('overview');
   const [loading, setLoading] = useState(false);
   const [actionMsg, setActionMsg] = useState('');
+  const [signingIn, setSigningIn] = useState(false);
+  const [authError, setAuthError] = useState('');
 
   // Idle auto-logout state (30 min timeout, 60s warning)
   const lastActivityRef = useRef<number>(Date.now());
@@ -181,16 +185,28 @@ export function AdminPage() {
   const [bookingPropFilter, setBookingPropFilter] = useState('all');
   const [bookingStatusFilter, setBookingStatusFilter] = useState('all');
 
+  // Deactivated property permanent removal state
+  const [removingPropId, setRemovingPropId] = useState<string | null>(null);
+  const [confirmDeletePropId, setConfirmDeletePropId] = useState<string | null>(null);
+  const [removingAllDeactivated, setRemovingAllDeactivated] = useState(false);
+  const [confirmDeleteAllDeactivated, setConfirmDeleteAllDeactivated] = useState(false);
+
+  const activeProperties = properties.filter((p) => p.isActive);
+  const deactivatedProperties = properties.filter((p) => !p.isActive);
+
   useEffect(() => {
     document.title = 'Owner Admin Portal – Vanora Stays';
   }, []);
 
   useEffect(() => {
-    if (properties.length > 0) {
-      if (!properties.some((p) => p.id === manPropId)) setManPropId(properties[0].id);
-      if (!properties.some((p) => p.id === mediaPropId)) setMediaPropId(properties[0].id);
+    const manualPool = activeProperties.length > 0 ? activeProperties : properties;
+    if (manualPool.length > 0 && !manualPool.some((p) => p.id === manPropId)) {
+      setManPropId(manualPool[0].id);
     }
-  }, [properties, manPropId, mediaPropId]);
+    if (properties.length > 0 && !properties.some((p) => p.id === mediaPropId)) {
+      setMediaPropId(properties[0].id);
+    }
+  }, [properties, activeProperties, manPropId, mediaPropId]);
 
   // Automatic 30-minute inactivity logout for owner session security
   useEffect(() => {
@@ -483,6 +499,26 @@ export function AdminPage() {
     }
   }
 
+  async function handleOwnerSignIn() {
+    setAuthError('');
+    setSigningIn(true);
+    try {
+      await signInWithGoogle();
+    } catch (err) {
+      setAuthError(
+        err instanceof Error
+          ? err.message
+          : 'Unable to start Google Sign-In. Please allow popups and try again.'
+      );
+    } finally {
+      setSigningIn(false);
+    }
+  }
+
+  const serverOwnerEmail = (integrations.ownerEmail || '').toLowerCase().trim();
+  const ownerEmailMismatch =
+    Boolean(serverOwnerEmail) && serverOwnerEmail !== OWNER_EMAIL.toLowerCase().trim();
+
   if (!authReady) {
     return (
       <div className="min-h-screen bg-[#F7F6F2] flex items-center justify-center p-8 text-sm text-[#525B54]">
@@ -500,15 +536,34 @@ export function AdminPage() {
             <h1 className="font-serif-display text-3xl text-[#1D231F]">Vanora Stays Admin</h1>
           </div>
           <p className="text-sm text-[#525B54] leading-relaxed">
-            Access is restricted to the single allowlisted owner account. Public registration and staff accounts are disabled.
+            Access is restricted to the single allowlisted owner account (<strong>{OWNER_EMAIL}</strong>). Public registration and staff accounts are disabled.
           </p>
+          {ownerEmailMismatch && (
+            <div className="p-3 bg-[#EFECE6] border border-[#8C6D46]/40 rounded-lg text-xs text-[#1D231F] leading-relaxed">
+              <strong className="text-[#8C6D46]">Owner email mismatch detected:</strong> The app allowlist expects{' '}
+              <strong>{OWNER_EMAIL}</strong>, while the live server is configured with{' '}
+              <strong>{integrations.ownerEmail}</strong>.
+            </div>
+          )}
+          {authError && (
+            <div
+              role="alert"
+              className="p-3 bg-red-50 border border-red-200 rounded-lg text-xs text-red-700 leading-relaxed"
+            >
+              {authError}
+            </div>
+          )}
           <button
             type="button"
-            onClick={() => signInWithGoogle()}
-            className="w-full py-3 bg-[#234232] text-white text-sm font-medium rounded-lg hover:bg-[#1A3326]"
+            disabled={signingIn}
+            onClick={handleOwnerSignIn}
+            className="w-full py-3 bg-[#234232] text-white text-sm font-medium rounded-lg hover:bg-[#1A3326] disabled:opacity-60"
           >
-            Sign In with Owner Google Account
+            {signingIn ? 'Opening Google Sign-In...' : 'Sign In with Owner Google Account'}
           </button>
+          <p className="text-[11px] text-[#525B54] leading-relaxed">
+            If the popup does not open inside an embedded preview, open this site directly in a browser tab and allow popups.
+          </p>
           <div className="pt-3 border-t border-[#E2DDD3] flex items-center justify-between text-xs text-[#525B54]">
             <a
               href="https://accounts.google.com/signin/recovery"
@@ -536,12 +591,38 @@ export function AdminPage() {
             <h1 className="font-serif-display text-2xl">Owner Access Restricted</h1>
           </div>
           <p className="text-sm text-[#525B54]">
-            Signed in as <strong>{user.email}</strong>, which is not on the single-owner allowlist ({OWNER_EMAIL}).
+            Signed in as <strong>{user.email}</strong>
+            {!user.emailVerified ? ' (email not verified)' : ''}, which is not on the single-owner allowlist (
+            <strong>{OWNER_EMAIL}</strong>).
           </p>
-          <div className="flex gap-3 pt-2">
+          {ownerEmailMismatch && (
+            <div className="p-3 bg-[#EFECE6] border border-[#8C6D46]/40 rounded-lg text-xs text-[#1D231F] leading-relaxed">
+              Note: The live server environment currently uses <strong>{integrations.ownerEmail}</strong>, while the frontend and Firestore rules allowlist <strong>{OWNER_EMAIL}</strong>.
+            </div>
+          )}
+          {authError && (
+            <div
+              role="alert"
+              className="p-3 bg-red-50 border border-red-200 rounded-lg text-xs text-red-700 leading-relaxed"
+            >
+              {authError}
+            </div>
+          )}
+          <div className="flex flex-wrap gap-3 pt-2">
             <button
               type="button"
-              onClick={() => logout()}
+              disabled={signingIn}
+              onClick={handleOwnerSignIn}
+              className="px-4 py-2 bg-[#234232] text-white text-xs font-medium rounded-lg hover:bg-[#1A3326] disabled:opacity-60"
+            >
+              {signingIn ? 'Opening Google...' : 'Switch Google Account'}
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setAuthError('');
+                logout();
+              }}
               className="px-4 py-2 bg-[#1D231F] text-white text-xs font-medium rounded-lg"
             >
               Sign Out
@@ -738,8 +819,13 @@ export function AdminPage() {
             {/* 11 Core KPIs */}
             <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-4 tabular-nums">
               <div className="bg-white border border-[#E2DDD3] rounded-xl p-5">
-                <p className="text-xs text-[#525B54]">Total Properties</p>
-                <p className="text-2xl font-semibold text-[#1D231F] mt-1">{properties.length}</p>
+                <p className="text-xs text-[#525B54]">Active Properties</p>
+                <p className="text-2xl font-semibold text-[#1D231F] mt-1">{activePropertiesCount}</p>
+                {deactivatedProperties.length > 0 && (
+                  <p className="text-[11px] text-[#8C6D46] mt-0.5">
+                    {deactivatedProperties.length} deactivated
+                  </p>
+                )}
               </div>
               <div className="bg-white border border-[#E2DDD3] rounded-xl p-5">
                 <p className="text-xs text-[#525B54]">Total Bookings</p>
@@ -800,9 +886,9 @@ export function AdminPage() {
               </div>
             </div>
 
-            {/* Dehradun & Gurgaon Quick Snapshot */}
+            {/* Active Properties Quick Snapshot */}
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              {properties.map((p) => {
+              {activeProperties.map((p) => {
                 const pBookings = bookings.filter((b) => b.propertyId === p.id && b.bookingStatus !== 'cancelled');
                 const pRev = pBookings.reduce((s, b) => s + (b.amountPaid || 0), 0);
                 return (
@@ -1075,48 +1161,167 @@ export function AdminPage() {
               </button>
             </form>
 
-            <div className="space-y-3">
-              {properties.map((p) => (
-                <div key={p.id} className="bg-white border border-[#E2DDD3] rounded-xl p-5 flex flex-wrap items-center justify-between gap-4">
-                  <div>
-                    <p className="text-xs text-[#525B54]">
-                      {p.city || p.location} · {p.isActive ? 'Active' : 'Hidden'} ·{' '}
-                      {p.configurationPending ? 'Pending Spec Confirmation' : 'Confirmed Listing'}
-                    </p>
-                    <h3 className="font-serif-display text-2xl text-[#1D231F]">{p.name}</h3>
-                    <p className="text-xs text-[#525B54] tabular-nums">
-                      {p.baseNightlyRate > 0 ? `₹${p.baseNightlyRate.toLocaleString('en-IN')}/night` : 'Rate on request'} ·{' '}
-                      {p.bedrooms || 0} Beds · {p.bathrooms || 0} Baths · Max {p.maxGuests} guests
-                    </p>
-                  </div>
-                  <div className="flex flex-wrap gap-2">
-                    <button
-                      type="button"
-                      onClick={() => startEditProperty(p)}
-                      className="px-3.5 py-2 border border-[#E2DDD3] rounded-lg text-xs font-medium hover:bg-[#EFECE6]"
-                    >
-                      Edit Details
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setMediaPropId(p.id)}
-                      className="px-3.5 py-2 border border-[#E2DDD3] rounded-lg text-xs font-medium hover:bg-[#EFECE6]"
-                    >
-                      Photos & Amenities
-                    </button>
-                    <button
-                      type="button"
-                      onClick={async () => {
-                        await saveProperty({ ...p, isActive: !p.isActive });
-                        await refreshAll();
-                      }}
-                      className="px-3.5 py-2 border border-[#E2DDD3] rounded-lg text-xs font-medium"
-                    >
-                      {p.isActive ? 'Deactivate' : 'Activate'}
-                    </button>
-                  </div>
+            {deactivatedProperties.length > 0 && (
+              <div className="bg-[#EFECE6] border border-[#8C6D46]/40 rounded-xl p-4 flex flex-wrap items-center justify-between gap-3">
+                <div className="text-xs">
+                  <p className="font-semibold text-[#1D231F]">
+                    {deactivatedProperties.length} deactivated{' '}
+                    {deactivatedProperties.length === 1 ? 'property' : 'properties'} found
+                  </p>
+                  <p className="text-[#525B54] mt-0.5">
+                    Deactivated properties are hidden from guests. Remove them permanently to clean up your catalog (past bookings and reviews remain preserved).
+                  </p>
                 </div>
-              ))}
+                {!confirmDeleteAllDeactivated ? (
+                  <button
+                    type="button"
+                    disabled={removingAllDeactivated}
+                    onClick={() => setConfirmDeleteAllDeactivated(true)}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-red-700 text-white rounded-lg text-xs font-medium hover:bg-red-800 disabled:opacity-50"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+                    Remove All Deactivated ({deactivatedProperties.length})
+                  </button>
+                ) : (
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      disabled={removingAllDeactivated}
+                      onClick={async () => {
+                        setRemovingAllDeactivated(true);
+                        setActionMsg('');
+                        try {
+                          const count = await deleteDeactivatedProperties(properties);
+                          setActionMsg(
+                            `Permanently removed ${count} deactivated ${count === 1 ? 'property' : 'properties'} from Firestore.`
+                          );
+                          setConfirmDeleteAllDeactivated(false);
+                          setEditingProperty((cur) => (cur && !cur.isActive ? null : cur));
+                          await refreshAll();
+                        } catch (err) {
+                          setActionMsg(err instanceof Error ? err.message : 'Unable to remove deactivated properties.');
+                        } finally {
+                          setRemovingAllDeactivated(false);
+                        }
+                      }}
+                      className="px-3.5 py-2 bg-red-700 text-white rounded-lg text-xs font-medium hover:bg-red-800 disabled:opacity-50"
+                    >
+                      {removingAllDeactivated ? 'Removing...' : 'Confirm Delete All'}
+                    </button>
+                    <button
+                      type="button"
+                      disabled={removingAllDeactivated}
+                      onClick={() => setConfirmDeleteAllDeactivated(false)}
+                      className="px-3 py-2 bg-white border border-[#E2DDD3] rounded-lg text-xs font-medium"
+                    >
+                      Cancel
+                    </button>
+                  </div>
+                )}
+              </div>
+            )}
+
+            <div className="space-y-3">
+              {properties.map((p) => {
+                const linkedBookingsCount = bookings.filter((b) => b.propertyId === p.id).length;
+                const isConfirming = confirmDeletePropId === p.id;
+                const isRemoving = removingPropId === p.id;
+                return (
+                  <div
+                    key={p.id}
+                    className={`border rounded-xl p-5 flex flex-wrap items-center justify-between gap-4 ${
+                      p.isActive ? 'bg-white border-[#E2DDD3]' : 'bg-[#F7F6F2] border-[#8C6D46]/40'
+                    }`}
+                  >
+                    <div>
+                      <p className="text-xs text-[#525B54]">
+                        {p.city || p.location} ·{' '}
+                        <span className={p.isActive ? 'text-[#234232] font-medium' : 'text-[#8C6D46] font-medium'}>
+                          {p.isActive ? 'Active' : 'Deactivated (Hidden)'}
+                        </span>{' '}
+                        · {p.configurationPending ? 'Pending Spec Confirmation' : 'Confirmed Listing'}
+                      </p>
+                      <h3 className="font-serif-display text-2xl text-[#1D231F]">{p.name}</h3>
+                      <p className="text-xs text-[#525B54] tabular-nums">
+                        {p.baseNightlyRate > 0 ? `₹${p.baseNightlyRate.toLocaleString('en-IN')}/night` : 'Rate on request'} ·{' '}
+                        {p.bedrooms || 0} Beds · {p.bathrooms || 0} Baths · Max {p.maxGuests} guests
+                        {linkedBookingsCount > 0 && ` · ${linkedBookingsCount} booking${linkedBookingsCount === 1 ? '' : 's'} recorded`}
+                      </p>
+                    </div>
+                    <div className="flex flex-wrap gap-2">
+                      <button
+                        type="button"
+                        onClick={() => startEditProperty(p)}
+                        className="px-3.5 py-2 border border-[#E2DDD3] bg-white rounded-lg text-xs font-medium hover:bg-[#EFECE6]"
+                      >
+                        Edit Details
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setMediaPropId(p.id)}
+                        className="px-3.5 py-2 border border-[#E2DDD3] bg-white rounded-lg text-xs font-medium hover:bg-[#EFECE6]"
+                      >
+                        Photos & Amenities
+                      </button>
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          await saveProperty({ ...p, isActive: !p.isActive });
+                          await refreshAll();
+                        }}
+                        className="px-3.5 py-2 border border-[#E2DDD3] bg-white rounded-lg text-xs font-medium"
+                      >
+                        {p.isActive ? 'Deactivate' : 'Activate'}
+                      </button>
+                      {!p.isActive && !isConfirming && (
+                        <button
+                          type="button"
+                          disabled={isRemoving}
+                          onClick={() => setConfirmDeletePropId(p.id)}
+                          className="inline-flex items-center gap-1 px-3.5 py-2 border border-red-200 bg-white text-red-700 rounded-lg text-xs font-medium hover:bg-red-50 disabled:opacity-50"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+                          Remove
+                        </button>
+                      )}
+                      {!p.isActive && isConfirming && (
+                        <>
+                          <button
+                            type="button"
+                            disabled={isRemoving}
+                            onClick={async () => {
+                              setRemovingPropId(p.id);
+                              setActionMsg('');
+                              try {
+                                await deleteProperty(p.id, p.name);
+                                setActionMsg(`Permanently removed ${p.name} from Firestore.`);
+                                setConfirmDeletePropId(null);
+                                if (editingProperty?.id === p.id) setEditingProperty(null);
+                                await refreshAll();
+                              } catch (err) {
+                                setActionMsg(err instanceof Error ? err.message : 'Unable to remove property.');
+                              } finally {
+                                setRemovingPropId(null);
+                              }
+                            }}
+                            className="px-3.5 py-2 bg-red-700 text-white rounded-lg text-xs font-medium hover:bg-red-800 disabled:opacity-50"
+                          >
+                            {isRemoving ? 'Removing...' : 'Confirm Remove'}
+                          </button>
+                          <button
+                            type="button"
+                            disabled={isRemoving}
+                            onClick={() => setConfirmDeletePropId(null)}
+                            className="px-3 py-2 border border-[#E2DDD3] bg-white rounded-lg text-xs font-medium"
+                          >
+                            Cancel
+                          </button>
+                        </>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
             </div>
 
             {/* Gallery & Amenities Editor for Selected Property */}
@@ -1325,7 +1530,9 @@ export function AdminPage() {
                 >
                   <option value="all">All Properties</option>
                   {properties.map((p) => (
-                    <option key={p.id} value={p.id}>{p.city || p.name}</option>
+                    <option key={p.id} value={p.id}>
+                      {p.city || p.name}{!p.isActive ? ' (Deactivated)' : ''}
+                    </option>
                   ))}
                 </select>
                 <select
@@ -1361,7 +1568,7 @@ export function AdminPage() {
                     onChange={(e) => setManPropId(e.target.value)}
                     className="h-10 px-3 bg-[#F7F6F2] border border-[#E2DDD3] rounded-lg"
                   >
-                    {properties.map((p) => (
+                    {(activeProperties.length > 0 ? activeProperties : properties).map((p) => (
                       <option key={p.id} value={p.id}>
                         {p.name}
                       </option>

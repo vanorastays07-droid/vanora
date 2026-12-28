@@ -179,7 +179,10 @@ export function HomePage() {
     (p, idx, arr): p is NonNullable<typeof p> => Boolean(p) && arr.findIndex((x) => x?.id === p?.id) === idx
   );
 
-  const highlightedAmenities = amenities.filter((a) => a.isHighlighted).slice(0, 6);
+  const activePropertyIds = new Set(activeProperties.map((p) => p.id));
+  const highlightedAmenities = amenities
+    .filter((a) => a.isHighlighted && activePropertyIds.has(a.propertyId))
+    .slice(0, 6);
   const featuredAddons = addons.filter((a) => a.isAvailable).slice(0, 6);
   const todayIso = new Date().toISOString().slice(0, 10);
   const overallRating = calculateAverageRating(reviews);

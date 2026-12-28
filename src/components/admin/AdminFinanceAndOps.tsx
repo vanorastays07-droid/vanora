@@ -110,7 +110,9 @@ export function AdminFinanceAndOps({
   const [uploadingAddonPhoto, setUploadingAddonPhoto] = useState(false);
 
   // Pricing Rule Form
-  const [rulePropId, setRulePropId] = useState(properties[0]?.id || 'vanora-dehradun');
+  const activeProperties = properties.filter((p) => p.isActive);
+  const selectableProperties = activeProperties.length > 0 ? activeProperties : properties;
+  const [rulePropId, setRulePropId] = useState(selectableProperties[0]?.id || 'vanora-dehradun');
   const [ruleLabel, setRuleLabel] = useState('');
   const [ruleStart, setRuleStart] = useState('');
   const [ruleEnd, setRuleEnd] = useState('');
@@ -160,10 +162,10 @@ export function AdminFinanceAndOps({
   }, [settings]);
 
   useEffect(() => {
-    if (properties.length > 0 && !properties.some((p) => p.id === rulePropId)) {
-      setRulePropId(properties[0].id);
+    if (selectableProperties.length > 0 && !selectableProperties.some((p) => p.id === rulePropId)) {
+      setRulePropId(selectableProperties[0].id);
     }
-  }, [properties, rulePropId]);
+  }, [selectableProperties, rulePropId]);
 
   async function handleOfflinePayment(e: FormEvent) {
     e.preventDefault();
@@ -1307,7 +1309,7 @@ export function AdminFinanceAndOps({
               onChange={(e) => setRulePropId(e.target.value)}
               className="h-10 px-2.5 bg-[#F7F6F2] border border-[#E2DDD3] rounded-lg"
             >
-              {properties.map((p) => (
+              {selectableProperties.map((p) => (
                 <option key={p.id} value={p.id}>
                   {p.name}
                 </option>
@@ -1874,19 +1876,24 @@ export function AdminFinanceAndOps({
         </div>
 
         <div className="space-y-2">
-          {properties.map((prop) => {
-            const pBookings = bookings.filter((b) => b.propertyId === prop.id && b.bookingStatus !== 'cancelled');
-            const rev = pBookings.reduce((s, b) => s + (b.amountPaid || 0), 0);
-            const nights = pBookings.reduce((s, b) => s + (b.nights || 0), 0);
-            return (
-              <div key={prop.id} className="flex flex-wrap justify-between p-4 border border-[#E2DDD3] rounded-lg text-xs tabular-nums">
-                <span className="font-medium text-[#1D231F]">{prop.name}</span>
-                <span className="text-[#525B54]">
-                  {pBookings.length} bookings · {nights} nights · ₹{rev.toLocaleString('en-IN')} collected
-                </span>
-              </div>
-            );
-          })}
+          {properties
+            .filter((prop) => prop.isActive || bookings.some((b) => b.propertyId === prop.id))
+            .map((prop) => {
+              const pBookings = bookings.filter((b) => b.propertyId === prop.id && b.bookingStatus !== 'cancelled');
+              const rev = pBookings.reduce((s, b) => s + (b.amountPaid || 0), 0);
+              const nights = pBookings.reduce((s, b) => s + (b.nights || 0), 0);
+              return (
+                <div key={prop.id} className="flex flex-wrap justify-between p-4 border border-[#E2DDD3] rounded-lg text-xs tabular-nums">
+                  <span className="font-medium text-[#1D231F]">
+                    {prop.name}
+                    {!prop.isActive ? ' (Deactivated)' : ''}
+                  </span>
+                  <span className="text-[#525B54]">
+                    {pBookings.length} bookings · {nights} nights · ₹{rev.toLocaleString('en-IN')} collected
+                  </span>
+                </div>
+              );
+            })}
         </div>
       </div>
     );

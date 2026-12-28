@@ -831,6 +831,57 @@ export async function saveProperty(property: Property): Promise<void> {
   }
 }
 
+export async function deleteProperty(propertyId: string, propertyName?: string): Promise<void> {
+  const user = auth.currentUser;
+  if (!user) throw new Error('Owner sign-in required.');
+
+  try {
+    const [imgSnap, amenSnap, rulesSnap, blockSnap, availSnap] = await Promise.all([
+      getDocs(query(collection(db, 'propertyImages'), where('propertyId', '==', propertyId))),
+      getDocs(query(collection(db, 'amenities'), where('propertyId', '==', propertyId))),
+      getDocs(query(collection(db, 'pricingRules'), where('propertyId', '==', propertyId))),
+      getDocs(query(collection(db, 'blockedDates'), where('propertyId', '==', propertyId))),
+      getDocs(query(collection(db, 'availability'), where('propertyId', '==', propertyId))),
+    ]);
+
+    const refsToDelete = [
+      ...imgSnap.docs.map((d) => d.ref),
+      ...amenSnap.docs.map((d) => d.ref),
+      ...rulesSnap.docs.map((d) => d.ref),
+      ...blockSnap.docs.map((d) => d.ref),
+      ...availSnap.docs.map((d) => d.ref),
+      doc(db, 'propertyLocations', propertyId),
+      doc(db, 'properties', propertyId),
+    ];
+
+    const chunkSize = 400;
+    for (let i = 0; i < refsToDelete.length; i += chunkSize) {
+      const batch = writeBatch(db);
+      for (const ref of refsToDelete.slice(i, i + chunkSize)) {
+        batch.delete(ref);
+      }
+      await batch.commit();
+    }
+
+    await writeAuditLog(
+      'DELETE_PROPERTY',
+      'properties',
+      propertyId,
+      `Permanently removed property ${propertyName || propertyId} and its catalog/schedule metadata`
+    );
+  } catch (err) {
+    handleFirestoreError(err, OperationType.DELETE, `properties/${propertyId}`);
+  }
+}
+
+export async function deleteDeactivatedProperties(properties: Property[]): Promise<number> {
+  const deactivated = properties.filter((p) => !p.isActive);
+  for (const prop of deactivated) {
+    await deleteProperty(prop.id, prop.name);
+  }
+  return deactivated.length;
+}
+
 export async function savePropertyImage(image: PropertyImage): Promise<void> {
   try {
     await setDoc(doc(db, 'propertyImages', image.id), image);

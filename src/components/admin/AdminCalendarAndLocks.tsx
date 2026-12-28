@@ -23,12 +23,15 @@ export function AdminCalendarAndLocks({
   blockedDates,
   onRefresh,
 }: Props) {
-  const [selectedPropertyId, setSelectedPropertyId] = useState(properties[0]?.id || 'vanora-dehradun');
+  const selectableProperties = properties.filter((p) => p.isActive);
+  const displayProperties = selectableProperties.length > 0 ? selectableProperties : properties;
+
+  const [selectedPropertyId, setSelectedPropertyId] = useState(displayProperties[0]?.id || 'vanora-dehradun');
   const [monthOffset, setMonthOffset] = useState(0);
 
-  const activePropertyId = properties.some((p) => p.id === selectedPropertyId)
+  const activePropertyId = displayProperties.some((p) => p.id === selectedPropertyId)
     ? selectedPropertyId
-    : properties[0]?.id || 'vanora-dehradun';
+    : displayProperties[0]?.id || 'vanora-dehradun';
 
   const [startDate, setStartDate] = useState('');
   const [endDate, setEndDate] = useState('');
@@ -141,7 +144,7 @@ export function AdminCalendarAndLocks({
               onChange={(e) => setSelectedPropertyId(e.target.value)}
               className="h-10 px-3 bg-[#F7F6F2] border border-[#E2DDD3] rounded-lg text-sm text-[#1D231F]"
             >
-              {properties.map((p) => (
+              {displayProperties.map((p) => (
                 <option key={p.id} value={p.id}>
                   {p.name}
                 </option>
@@ -149,7 +152,7 @@ export function AdminCalendarAndLocks({
             </select>
           </div>
           <div className="flex flex-wrap gap-1.5">
-            {properties.map((p) => (
+            {displayProperties.map((p) => (
               <button
                 key={p.id}
                 type="button"

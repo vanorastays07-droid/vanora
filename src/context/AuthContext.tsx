@@ -54,13 +54,39 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       return result.user;
     } catch (err: unknown) {
       const code = (err as { code?: string })?.code;
+      const host = typeof window !== 'undefined' ? window.location.hostname : 'your domain';
       if (code === 'auth/unauthorized-domain') {
-        const host = typeof window !== 'undefined' ? window.location.hostname : 'your domain';
         throw new Error(
-          `Domain "${host}" is not authorized in Firebase Authentication yet. Add it under Firebase Console → Authentication → Settings → Authorized domains.`
+          `Domain "${host}" is not authorized in Firebase Authentication yet. Add "${host}" under Firebase Console → Authentication → Settings → Authorized domains.`
         );
       }
-      throw err;
+      if (code === 'auth/popup-blocked') {
+        throw new Error(
+          'Your browser blocked the Google sign-in popup. Please allow popups for this site and click Sign In again.'
+        );
+      }
+      if (code === 'auth/popup-closed-by-user') {
+        throw new Error(
+          'The Google sign-in popup was closed before completing login. Please try again.'
+        );
+      }
+      if (code === 'auth/cancelled-popup-request') {
+        throw new Error(
+          'A sign-in popup is already open or was interrupted. Please close any open login window and try again.'
+        );
+      }
+      if (code === 'auth/operation-not-allowed') {
+        throw new Error(
+          'Google Sign-In is disabled for this Firebase project. Enable Google under Firebase Console → Authentication → Sign-in method.'
+        );
+      }
+      if (code === 'auth/network-request-failed') {
+        throw new Error(
+          'Network error while connecting to Google Sign-In. Check your internet connection or browser blockers and try again.'
+        );
+      }
+      const message = err instanceof Error ? err.message : 'Google sign-in failed.';
+      throw new Error(code ? `${message} (${code})` : message);
     }
   }
 

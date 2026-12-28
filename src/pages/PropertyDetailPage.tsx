@@ -18,7 +18,7 @@ export function PropertyDetailPage({ forcedSlug }: PropertyDetailPageProps) {
   const { user, authReady, signInWithGoogle } = useAuth();
   const { properties, images, amenities, addons, pricingRules, settings, reviews, refreshCatalog } = useCatalog();
 
-  const property = properties.find((p) => p.slug === slug || p.id === slug);
+  const property = properties.find((p) => p.isActive && (p.slug === slug || p.id === slug));
   const [slots, setSlots] = useState<AvailabilitySlot[]>([]);
   const [blockedDates, setBlockedDates] = useState<BlockedDate[]>([]);
   const [monthOffset, setMonthOffset] = useState(0);

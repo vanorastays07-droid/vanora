@@ -8,11 +8,13 @@ export function ContactPage() {
   const { user, signInWithGoogle } = useAuth();
   const { properties, settings } = useCatalog();
 
+  const activeProperties = properties.filter((p) => p.isActive);
+
   const [name, setName] = useState(user?.displayName || '');
   const [email, setEmail] = useState(user?.email || '');
   const [phone, setPhone] = useState('');
   const [destination, setDestination] = useState<'Dehradun' | 'Gurgaon'>('Dehradun');
-  const [propertyId, setPropertyId] = useState(properties[0]?.id || 'vanora-dehradun');
+  const [propertyId, setPropertyId] = useState(activeProperties[0]?.id || 'vanora-dehradun');
   const [checkIn, setCheckIn] = useState('');
   const [checkOut, setCheckOut] = useState('');
   const [guestsCount, setGuestsCount] = useState(2);
@@ -25,6 +27,14 @@ export function ContactPage() {
   useEffect(() => {
     document.title = 'Contact Us – Vanora Stays | Dehradun & Gurgaon';
   }, []);
+
+  useEffect(() => {
+    if (activeProperties.length > 0 && !activeProperties.some((p) => p.id === propertyId)) {
+      const next = activeProperties[0];
+      setPropertyId(next.id);
+      setDestination((next.city || next.name).toLowerCase().includes('gurgaon') ? 'Gurgaon' : 'Dehradun');
+    }
+  }, [activeProperties, propertyId]);
 
   useEffect(() => {
     if (user) {
@@ -196,7 +206,7 @@ export function ContactPage() {
                   }}
                   className="w-full h-11 px-3 bg-[#F7F6F2] border border-[#E2DDD3] rounded-lg text-sm"
                 >
-                  {properties.map((p) => (
+                  {activeProperties.map((p) => (
                     <option key={p.id} value={p.id}>
                       {p.name}
                     </option>

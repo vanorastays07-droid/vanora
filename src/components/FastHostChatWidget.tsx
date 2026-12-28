@@ -53,19 +53,21 @@ export function FastHostChatBar() {
     pathname.startsWith('/admin') || pathname.startsWith('/booking/confirmation');
   const isBookingPage = pathname.startsWith('/book');
 
+  const activeProperties = useMemo(() => properties.filter((p) => p.isActive), [properties]);
+
   const dehradunProp = useMemo(
     () =>
-      properties.find((p) => p.id === 'vanora-dehradun' || (p.city || p.name).toLowerCase().includes('dehradun')) ||
-      properties[0],
-    [properties]
+      activeProperties.find((p) => p.id === 'vanora-dehradun' || (p.city || p.name).toLowerCase().includes('dehradun')) ||
+      activeProperties[0],
+    [activeProperties]
   );
 
   const gurgaonProp = useMemo(
     () =>
-      properties.find((p) => p.id === 'vanora-gurgaon' || (p.city || p.name).toLowerCase().includes('gurgaon')) ||
-      properties[1] ||
-      properties[0],
-    [properties]
+      activeProperties.find((p) => p.id === 'vanora-gurgaon' || (p.city || p.name).toLowerCase().includes('gurgaon')) ||
+      activeProperties[1] ||
+      activeProperties[0],
+    [activeProperties]
   );
 
   const selectedProp = selectedDest === 'Gurgaon' ? gurgaonProp : dehradunProp;
