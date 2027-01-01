@@ -18,6 +18,7 @@ export function ContactPage() {
   const [checkIn, setCheckIn] = useState('');
   const [checkOut, setCheckOut] = useState('');
   const [guestsCount, setGuestsCount] = useState(2);
+  const [guestsInput, setGuestsInput] = useState('2');
   const [subject, setSubject] = useState('Stay & Availability Enquiry');
   const [message, setMessage] = useState('');
   const [submitting, setSubmitting] = useState(false);
@@ -67,8 +68,8 @@ export function ContactPage() {
         propertyId,
         checkIn,
         checkOut,
-        guestsCount,
-        adultsCount: guestsCount,
+        guestsCount: Math.max(1, Math.min(40, parseInt(guestsInput, 10) || guestsCount || 1)),
+        adultsCount: Math.max(1, Math.min(40, parseInt(guestsInput, 10) || guestsCount || 1)),
         childrenCount: 0,
         subject,
         message,
@@ -246,11 +247,22 @@ export function ContactPage() {
                 </label>
                 <input
                   id="enq-guests-cnt"
-                  type="number"
-                  min={1}
-                  max={20}
-                  value={guestsCount}
-                  onChange={(e) => setGuestsCount(Math.max(1, Number(e.target.value)))}
+                  type="text"
+                  inputMode="numeric"
+                  pattern="[0-9]*"
+                  value={guestsInput}
+                  onChange={(e) => {
+                    const digits = e.target.value.replace(/[^\d]/g, '');
+                    setGuestsInput(digits);
+                    if (digits !== '') {
+                      setGuestsCount(Math.max(1, Math.min(40, parseInt(digits, 10) || 1)));
+                    }
+                  }}
+                  onBlur={() => {
+                    const clamped = Math.max(1, Math.min(40, parseInt(guestsInput, 10) || 1));
+                    setGuestsCount(clamped);
+                    setGuestsInput(String(clamped));
+                  }}
                   className="w-full h-11 px-3 bg-[#F7F6F2] border border-[#E2DDD3] rounded-lg text-sm tabular-nums"
                 />
               </div>

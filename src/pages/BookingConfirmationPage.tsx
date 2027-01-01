@@ -11,6 +11,7 @@ import {
   Upload,
   XCircle,
 } from 'lucide-react';
+import { UpiPaymentQrCard } from '../components/UpiPaymentQrCard';
 import { useAuth } from '../context/AuthContext';
 import { useCatalog } from '../context/CatalogContext';
 import { uploadFileToStorage } from '../lib/firebase';
@@ -109,8 +110,13 @@ export function BookingConfirmationPage() {
     try {
       const url = await uploadFileToStorage('payment-screenshots', file);
       setScreenshotUrl(url);
-    } catch {
-      setUtrError('Screenshot upload failed; check connection or enter your UTR/transaction reference.');
+    } catch (err) {
+      const detail = err instanceof Error ? err.message : '';
+      setUtrError(
+        detail
+          ? `Screenshot upload failed (${detail}). Please enter your UTR / transaction reference or try a smaller image.`
+          : 'Screenshot upload failed; check connection or enter your UTR/transaction reference.'
+      );
     } finally {
       setUploadingShot(false);
     }
@@ -410,19 +416,15 @@ export function BookingConfirmationPage() {
               <span className="text-[11px] text-[#8C6D46]">Held as Pending until verified</span>
             </div>
 
-            {settings.upiId ? (
-              <p className="text-[#525B54]">
-                UPI ID: <strong className="font-mono text-[#1D231F]">{settings.upiId}</strong>
-                {settings.upiPayeeName ? ` · Payee: ${settings.upiPayeeName}` : ''}
-              </p>
-            ) : (
-              <p className="text-[#525B54]">
-                Request live UPI / bank transfer details via Fast Host Chat (40-min reply SLA) or Contact page, then upload your transfer proof below.
-              </p>
-            )}
-            {settings.manualPaymentInstructions && (
-              <p className="text-[#525B54]">{settings.manualPaymentInstructions}</p>
-            )}
+            <UpiPaymentQrCard
+              settings={settings}
+              amountDue={
+                booking.amountPaid === 0 && booking.paymentOption === 'pre_booking' && payStage === 'recommended'
+                  ? booking.tokenAmount || settings.preBookingTokenAmount
+                  : booking.balanceDue
+              }
+              fallbackText="Request live UPI / bank transfer details via Fast Host Chat (40-min reply SLA) or Contact page, then upload your transfer proof below."
+            />
             {booking.manualPaymentReference && (
               <p className="text-[#8C6D46] font-medium">
                 Latest submitted ref: <span className="font-mono">{booking.manualPaymentReference}</span>

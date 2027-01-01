@@ -7,9 +7,12 @@ import {
   Clock,
   Info,
   Lock,
+  Minus,
+  Plus,
   ShieldCheck,
   Upload,
 } from 'lucide-react';
+import { UpiPaymentQrCard } from '../components/UpiPaymentQrCard';
 import { useAuth } from '../context/AuthContext';
 import { useCatalog } from '../context/CatalogContext';
 import { uploadFileToStorage } from '../lib/firebase';
@@ -80,10 +83,14 @@ export function BookingPage() {
   );
   const [checkIn, setCheckIn] = useState(searchParams.get('checkIn') || todayIso);
   const [checkOut, setCheckOut] = useState(searchParams.get('checkOut') || tomorrowIso);
-  const [adultsCount, setAdultsCount] = useState(Number(searchParams.get('adults') || 2));
-  const [childrenCount, setChildrenCount] = useState(Number(searchParams.get('children') || 0));
+  const initialAdults = Math.max(1, Number(searchParams.get('adults') || 2) || 2);
+  const initialChildren = Math.max(0, Number(searchParams.get('children') || 0) || 0);
+  const [adultsCount, setAdultsCount] = useState(initialAdults);
+  const [childrenCount, setChildrenCount] = useState(initialChildren);
+  const [adultsInput, setAdultsInput] = useState(String(initialAdults));
+  const [childrenInput, setChildrenInput] = useState(String(initialChildren));
   const [guestsCount, setGuestsCount] = useState(
-    Number(searchParams.get('guests') || Number(searchParams.get('adults') || 2) + Number(searchParams.get('children') || 0))
+    Math.max(1, Number(searchParams.get('guests') || initialAdults + initialChildren) || initialAdults + initialChildren)
   );
   const [paymentOption, setPaymentOption] = useState<PaymentOption>('pre_booking');
 
@@ -195,15 +202,63 @@ export function BookingPage() {
     [addons, property]
   );
 
-  // Sync guest counts safely
+  // Sync guest counts safely (clamps to property maxGuests and resets stale holds)
   function updateGuestSplit(nextAdults: number, nextChildren: number) {
-    const maxG = property?.maxGuests || 8;
-    const safeAdults = Math.max(1, Math.min(maxG, nextAdults));
-    const safeChildren = Math.max(0, Math.min(maxG - safeAdults, nextChildren));
+    const maxG = Math.max(1, property?.maxGuests || 8);
+    const safeAdults = Math.max(1, Math.min(maxG, Math.floor(Number.isFinite(nextAdults) ? nextAdults : 1)));
+    const safeChildren = Math.max(0, Math.min(maxG - safeAdults, Math.floor(Number.isFinite(nextChildren) ? nextChildren : 0)));
     setAdultsCount(safeAdults);
     setChildrenCount(safeChildren);
+    setAdultsInput(String(safeAdults));
+    setChildrenInput(String(safeChildren));
     setGuestsCount(safeAdults + safeChildren);
+    setCreatedHold(null);
   }
+
+  function handleAdultsInputChange(raw: string) {
+    const digits = raw.replace(/[^\d]/g, '');
+    setAdultsInput(digits);
+    if (digits === '') return;
+    const parsed = parseInt(digits, 10);
+    if (!Number.isNaN(parsed) && parsed >= 1) {
+      const maxG = Math.max(1, property?.maxGuests || 8);
+      const safeAdults = Math.min(maxG, parsed);
+      const safeChildren = Math.min(maxG - safeAdults, childrenCount);
+      setAdultsCount(safeAdults);
+      setChildrenCount(safeChildren);
+      if (safeChildren !== childrenCount) setChildrenInput(String(safeChildren));
+      setGuestsCount(safeAdults + safeChildren);
+      setCreatedHold(null);
+    }
+  }
+
+  function handleChildrenInputChange(raw: string) {
+    const digits = raw.replace(/[^\d]/g, '');
+    setChildrenInput(digits);
+    if (digits === '') return;
+    const parsed = parseInt(digits, 10);
+    if (!Number.isNaN(parsed) && parsed >= 0) {
+      const maxG = Math.max(1, property?.maxGuests || 8);
+      const safeChildren = Math.min(Math.max(0, maxG - adultsCount), parsed);
+      setChildrenCount(safeChildren);
+      setGuestsCount(adultsCount + safeChildren);
+      setCreatedHold(null);
+    }
+  }
+
+  useEffect(() => {
+    if (!property) return;
+    const maxG = Math.max(1, property.maxGuests || 8);
+    if (adultsCount + childrenCount > maxG || adultsCount < 1) {
+      const safeAdults = Math.max(1, Math.min(maxG, adultsCount));
+      const safeChildren = Math.max(0, Math.min(maxG - safeAdults, childrenCount));
+      setAdultsCount(safeAdults);
+      setChildrenCount(safeChildren);
+      setAdultsInput(String(safeAdults));
+      setChildrenInput(String(safeChildren));
+      setGuestsCount(safeAdults + safeChildren);
+    }
+  }, [property, adultsCount, childrenCount]);
 
   // Authoritative server-side quote calculation (with static-hosting fallback for manual/enquiry flow)
   useEffect(() => {
@@ -389,8 +444,13 @@ export function BookingPage() {
     try {
       const url = await uploadFileToStorage('payment-screenshots', file);
       setPaymentScreenshotUrl(url);
-    } catch {
-      setCheckoutError('Screenshot upload failed; please check your connection or provide your UTR/transaction reference.');
+    } catch (err) {
+      const detail = err instanceof Error ? err.message : '';
+      setCheckoutError(
+        detail
+          ? `Screenshot upload failed (${detail}). Please enter your UTR / transaction reference or try a smaller image.`
+          : 'Screenshot upload failed; please check your connection or provide your UTR/transaction reference.'
+      );
     } finally {
       setUploadingPaymentShot(false);
     }
@@ -464,7 +524,7 @@ export function BookingPage() {
       setCheckoutError('Please accept the Cancellation Policy, Privacy Policy, and Terms & Conditions.');
       return;
     }
-    if (paymentOption === 'pre_booking' && !acceptedTokenRule) {
+    if (mode === 'hold' && paymentOption === 'pre_booking' && !acceptedTokenRule) {
       setCheckoutError('Please confirm that you understand the Pre-Booking token condition.');
       return;
     }
@@ -594,7 +654,11 @@ export function BookingPage() {
       }
 
       const orderData = await orderResp.json();
-      if (orderResp.status === 503 && orderData.code === 'RAZORPAY_NOT_CONFIGURED') {
+      if (
+        (orderResp.status === 503 && orderData.code === 'RAZORPAY_NOT_CONFIGURED') ||
+        (orderResp.status === 403 && orderData.code === 'TEST_PAYMENTS_ONLY')
+      ) {
+        setCheckoutError(orderData.error || orderData.message || '');
         setCreatedHold({ ...holdInfo, razorpayConfigMissing: true });
         setSubmitting(false);
         return;
@@ -640,6 +704,10 @@ export function BookingPage() {
                 ...response,
               }),
             });
+            const verifyIsJson = verifyResp.headers.get('content-type')?.includes('application/json');
+            if (!verifyIsJson) {
+              throw new Error('Payment verification endpoint returned an unexpected response. Contact the host with your Razorpay Payment ID.');
+            }
             const verifyData = await verifyResp.json();
             if (!verifyResp.ok || !verifyData.verified) {
               throw new Error(verifyData.error || 'Payment verification failed.');
@@ -731,7 +799,10 @@ export function BookingPage() {
           <div className="mt-4 p-3.5 bg-[#EFECE6] border border-[#8C6D46]/40 rounded-xl flex items-start gap-2.5 text-xs text-[#1D231F]">
             <Info className="w-4 h-4 text-[#8C6D46] shrink-0 mt-0.5" aria-hidden="true" />
             <div>
-              <strong>Test Payments Only Mode:</strong> Online card/gateway charges run exclusively in Test/Sandbox mode until verification is complete. Manual UPI / Bank transfer with screenshot upload is active for owner approval.
+              <strong>Test Payments Only Mode:</strong>{' '}
+              {integrations.liveKeysBlocked
+                ? 'A live Razorpay key was detected on the server, so online checkout is paused in Test-Only safety mode until test keys (rzp_test_*) are configured or live payments are enabled. Please use Manual UPI / Bank transfer with screenshot upload below.'
+                : 'Online card/gateway charges run exclusively in Test/Sandbox mode until verification is complete. Manual UPI / Bank transfer with screenshot upload is active for owner approval.'}
             </div>
           </div>
         )}
@@ -816,41 +887,88 @@ export function BookingPage() {
                 />
               </div>
 
-              <div className="sm:col-span-2 grid grid-cols-3 gap-3">
+              <div className="sm:col-span-2 grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div>
                   <label htmlFor="bk-adults" className="block text-xs font-medium text-[#525B54] mb-1.5">
                     Adults
                   </label>
-                  <input
-                    id="bk-adults"
-                    type="number"
-                    min={1}
-                    max={property?.maxGuests || 8}
-                    value={adultsCount}
-                    onChange={(e) => updateGuestSplit(Number(e.target.value), childrenCount)}
-                    className="w-full h-11 px-3 bg-[#F7F6F2] border border-[#E2DDD3] rounded-lg text-sm tabular-nums"
-                  />
+                  <div className="flex items-center h-11 bg-[#F7F6F2] border border-[#E2DDD3] rounded-lg overflow-hidden">
+                    <button
+                      type="button"
+                      onClick={() => updateGuestSplit(adultsCount - 1, childrenCount)}
+                      disabled={adultsCount <= 1}
+                      aria-label="Decrease adults"
+                      className="w-10 h-full flex items-center justify-center text-[#1D231F] hover:bg-[#EFECE6] disabled:opacity-35 shrink-0"
+                    >
+                      <Minus className="w-3.5 h-3.5" aria-hidden="true" />
+                    </button>
+                    <input
+                      id="bk-adults"
+                      type="text"
+                      inputMode="numeric"
+                      pattern="[0-9]*"
+                      value={adultsInput}
+                      onChange={(e) => handleAdultsInputChange(e.target.value)}
+                      onBlur={() => updateGuestSplit(adultsInput === '' ? adultsCount : parseInt(adultsInput, 10), childrenCount)}
+                      className="w-full h-full bg-transparent text-center text-sm font-medium tabular-nums focus:outline-none"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => updateGuestSplit(adultsCount + 1, childrenCount)}
+                      disabled={adultsCount + childrenCount >= (property?.maxGuests || 8)}
+                      aria-label="Increase adults"
+                      className="w-10 h-full flex items-center justify-center text-[#1D231F] hover:bg-[#EFECE6] disabled:opacity-35 shrink-0"
+                    >
+                      <Plus className="w-3.5 h-3.5" aria-hidden="true" />
+                    </button>
+                  </div>
                 </div>
                 <div>
                   <label htmlFor="bk-children" className="block text-xs font-medium text-[#525B54] mb-1.5">
                     Children
                   </label>
-                  <input
-                    id="bk-children"
-                    type="number"
-                    min={0}
-                    max={(property?.maxGuests || 8) - 1}
-                    value={childrenCount}
-                    onChange={(e) => updateGuestSplit(adultsCount, Number(e.target.value))}
-                    className="w-full h-11 px-3 bg-[#F7F6F2] border border-[#E2DDD3] rounded-lg text-sm tabular-nums"
-                  />
+                  <div className="flex items-center h-11 bg-[#F7F6F2] border border-[#E2DDD3] rounded-lg overflow-hidden">
+                    <button
+                      type="button"
+                      onClick={() => updateGuestSplit(adultsCount, childrenCount - 1)}
+                      disabled={childrenCount <= 0}
+                      aria-label="Decrease children"
+                      className="w-10 h-full flex items-center justify-center text-[#1D231F] hover:bg-[#EFECE6] disabled:opacity-35 shrink-0"
+                    >
+                      <Minus className="w-3.5 h-3.5" aria-hidden="true" />
+                    </button>
+                    <input
+                      id="bk-children"
+                      type="text"
+                      inputMode="numeric"
+                      pattern="[0-9]*"
+                      value={childrenInput}
+                      onChange={(e) => handleChildrenInputChange(e.target.value)}
+                      onBlur={() => updateGuestSplit(adultsCount, childrenInput === '' ? 0 : parseInt(childrenInput, 10))}
+                      className="w-full h-full bg-transparent text-center text-sm font-medium tabular-nums focus:outline-none"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => updateGuestSplit(adultsCount, childrenCount + 1)}
+                      disabled={adultsCount + childrenCount >= (property?.maxGuests || 8)}
+                      aria-label="Increase children"
+                      className="w-10 h-full flex items-center justify-center text-[#1D231F] hover:bg-[#EFECE6] disabled:opacity-35 shrink-0"
+                    >
+                      <Plus className="w-3.5 h-3.5" aria-hidden="true" />
+                    </button>
+                  </div>
                 </div>
                 <div>
                   <label className="block text-xs font-medium text-[#525B54] mb-1.5">
                     Total Guests (Max {property?.maxGuests || 8})
                   </label>
-                  <div className="h-11 px-3 rounded-lg border border-[#E2DDD3] bg-[#EFECE6]/60 flex items-center text-sm font-medium tabular-nums">
-                    {guestsCount} {guestsCount === 1 ? 'Guest' : 'Guests'}
+                  <div className="h-11 px-3 rounded-lg border border-[#E2DDD3] bg-[#EFECE6]/60 flex items-center justify-between text-sm font-medium tabular-nums">
+                    <span>
+                      {guestsCount} {guestsCount === 1 ? 'Guest' : 'Guests'}
+                    </span>
+                    {guestsCount >= (property?.maxGuests || 8) && (
+                      <span className="text-[11px] font-normal text-[#8C6D46]">Max reached</span>
+                    )}
                   </div>
                 </div>
               </div>
@@ -1075,7 +1193,10 @@ export function BookingPage() {
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <button
                 type="button"
-                onClick={() => setPaymentOption('pre_booking')}
+                onClick={() => {
+                  setPaymentOption('pre_booking');
+                  setCreatedHold(null);
+                }}
                 className={`text-left p-5 rounded-xl border transition-colors ${
                   paymentOption === 'pre_booking'
                     ? 'border-[#234232] bg-[#F7F6F2]'
@@ -1093,7 +1214,10 @@ export function BookingPage() {
 
               <button
                 type="button"
-                onClick={() => setPaymentOption('full_payment')}
+                onClick={() => {
+                  setPaymentOption('full_payment');
+                  setCreatedHold(null);
+                }}
                 className={`text-left p-5 rounded-xl border transition-colors ${
                   paymentOption === 'full_payment'
                     ? 'border-[#234232] bg-[#F7F6F2]'
@@ -1136,9 +1260,19 @@ export function BookingPage() {
                       : 'border-[#E2DDD3] bg-white text-[#525B54]'
                   }`}
                 >
-                  <p className="font-semibold text-[#1D231F]">Online Test Payment</p>
+                  <p className="font-semibold text-[#1D231F]">
+                    {integrations.paymentMode === 'live' ? 'Online Payment (Razorpay)' : 'Online Test Payment'}
+                  </p>
                   <p className="text-[11px] mt-0.5">
-                    {integrations.razorpayConfigured ? 'Razorpay Test Mode only' : 'Sandbox keys not active'}
+                    {integrations.razorpayConfigured
+                      ? integrations.paymentMode === 'live'
+                        ? 'Cards, UPI & Netbanking'
+                        : 'Razorpay Test Mode only'
+                      : integrations.liveKeysBlocked
+                      ? 'Live key blocked (test mode)'
+                      : (quote?.dueNow || 0) <= 0
+                      ? 'Pending owner nightly tariff'
+                      : 'Sandbox keys not active'}
                   </p>
                 </button>
 
@@ -1163,19 +1297,11 @@ export function BookingPage() {
                     <span className="text-[11px] text-[#8C6D46]">Owner approves manually before confirming stay</span>
                   </div>
 
-                  {settings.upiId ? (
-                    <p className="text-[#525B54]">
-                      UPI ID: <strong className="font-mono text-[#1D231F]">{settings.upiId}</strong>
-                      {settings.upiPayeeName ? ` · Payee: ${settings.upiPayeeName}` : ''}
-                    </p>
-                  ) : (
-                    <p className="text-[#525B54]">
-                      Message Fast Host Chat (40-min reply SLA) if you need live UPI/bank transfer details before uploading your receipt.
-                    </p>
-                  )}
-                  {settings.manualPaymentInstructions && (
-                    <p className="text-[#525B54]">{settings.manualPaymentInstructions}</p>
-                  )}
+                  <UpiPaymentQrCard
+                    settings={settings}
+                    amountDue={quote?.dueNow}
+                    fallbackText="Message Fast Host Chat (40-min reply SLA) if you need live UPI/bank transfer details before uploading your receipt."
+                  />
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div>
@@ -1262,7 +1388,14 @@ export function BookingPage() {
               {!user ? (
                 <button
                   type="button"
-                  onClick={() => signInWithGoogle()}
+                  onClick={async () => {
+                    setCheckoutError('');
+                    try {
+                      await signInWithGoogle();
+                    } catch (err) {
+                      setCheckoutError(err instanceof Error ? err.message : 'Google sign-in failed.');
+                    }
+                  }}
                   className="px-4 py-2 bg-[#234232] text-white text-xs font-medium rounded-lg hover:bg-[#1A3326]"
                 >
                   Continue with Google to Book
@@ -1499,15 +1632,7 @@ export function BookingPage() {
 
                 <div className="bg-white border border-[#E2DDD3] rounded-lg p-3 space-y-2">
                   <p className="font-semibold text-[#1D231F]">Submit Manual Payment Proof</p>
-                  {settings.upiId && (
-                    <p className="text-[#525B54]">
-                      UPI ID: <span className="font-mono text-[#1D231F]">{settings.upiId}</span>
-                      {settings.upiPayeeName ? ` (${settings.upiPayeeName})` : ''}
-                    </p>
-                  )}
-                  {settings.manualPaymentInstructions && (
-                    <p className="text-[#525B54]">{settings.manualPaymentInstructions}</p>
-                  )}
+                  <UpiPaymentQrCard settings={settings} amountDue={quote?.dueNow} compact />
 
                   {utrSubmitted ? (
                     <p className="text-[#234232] font-medium">

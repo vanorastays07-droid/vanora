@@ -309,8 +309,12 @@ export async function createBookingWithHold(params: {
 
   try {
     await runTransaction(db, async (tx) => {
+      const guestRef = doc(db, 'guests', guestId);
       const slotRefs = nights.map((d) => doc(db, 'availability', `${params.property.id}_${d}`));
-      const slotSnaps = await Promise.all(slotRefs.map((ref) => tx.get(ref)));
+      const [guestSnap, ...slotSnaps] = await Promise.all([
+        tx.get(guestRef),
+        ...slotRefs.map((ref) => tx.get(ref)),
+      ]);
 
       for (let i = 0; i < slotSnaps.length; i++) {
         const snap = slotSnaps[i];
@@ -340,27 +344,41 @@ export async function createBookingWithHold(params: {
         }
       }
 
-      tx.set(doc(db, 'guests', guestId), {
-        id: guestId,
-        userId: user.uid,
-        fullName: params.guestName.trim(),
-        email: params.guestEmail.trim(),
-        phone: params.guestPhone.trim(),
-        city: params.guestCity?.trim() || '',
-        createdAt: serverTimestamp(),
-        updatedAt: serverTimestamp(),
-      });
+      const safeName = params.guestName.trim().slice(0, 120);
+      const safeEmail = params.guestEmail.trim().slice(0, 160);
+      const safePhone = params.guestPhone.trim().slice(0, 24);
+      const safeCity = (params.guestCity?.trim() || '').slice(0, 100);
+
+      if (guestSnap.exists()) {
+        tx.update(guestRef, {
+          fullName: safeName,
+          phone: safePhone,
+          city: safeCity,
+          updatedAt: serverTimestamp(),
+        });
+      } else {
+        tx.set(guestRef, {
+          id: guestId,
+          userId: user.uid,
+          fullName: safeName,
+          email: safeEmail,
+          phone: safePhone,
+          city: safeCity,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+      }
 
       const bookingPayload: Booking = {
         id: bookingId,
         bookingCode,
         userId: user.uid,
         propertyId: params.property.id,
-        propertyName: params.property.name,
+        propertyName: params.property.name.slice(0, 120),
         guestId,
-        guestName: params.guestName.trim(),
-        guestEmail: params.guestEmail.trim(),
-        guestPhone: params.guestPhone.trim(),
+        guestName: safeName,
+        guestEmail: safeEmail,
+        guestPhone: safePhone,
         checkIn: params.quote.checkIn,
         checkOut: params.quote.checkOut,
         nights: params.quote.nights,
@@ -380,9 +398,9 @@ export async function createBookingWithHold(params: {
         checkInClearance: false,
         acceptedTokenNonRefundable: params.acceptedTokenNonRefundable,
         acceptedPolicies: params.acceptedPolicies,
-        specialRequests: params.specialRequests?.trim() || '',
+        specialRequests: (params.specialRequests?.trim() || '').slice(0, 1000),
         holdExpiresAt: isRequestOnly ? 0 : params.quote.expiresAt,
-        quoteSignature: params.quote.quoteSignature,
+        quoteSignature: (params.quote.quoteSignature || '').slice(0, 128),
         source: 'direct_web',
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
@@ -403,13 +421,13 @@ export async function createBookingWithHold(params: {
           quantity: item.quantity,
           requiresApproval: item.requiresApproval,
           approvalStatus: item.requiresApproval ? 'pending_approval' : 'approved',
-          guestNote: extra?.guestNote || item.guestNote || '',
-          occasionType: extra?.occasionType || '',
-          occasionDate: extra?.occasionDate || '',
-          referencePhotoUrl: extra?.referencePhotoUrl || '',
+          guestNote: (extra?.guestNote || item.guestNote || '').slice(0, 400),
+          occasionType: (extra?.occasionType || '').slice(0, 80),
+          occasionDate: (extra?.occasionDate || '').slice(0, 30),
+          referencePhotoUrl: (extra?.referencePhotoUrl || '').slice(0, 1000),
           chefGuestCount: extra?.chefGuestCount ?? 0,
-          mealPreferences: extra?.mealPreferences || '',
-          dietaryNotes: extra?.dietaryNotes || '',
+          mealPreferences: (extra?.mealPreferences || '').slice(0, 300),
+          dietaryNotes: (extra?.dietaryNotes || '').slice(0, 400),
           createdAt: serverTimestamp(),
         });
       }
@@ -454,6 +472,13 @@ export async function submitGuestManualUpiReference(params: {
 
   try {
     await runTransaction(db, async (tx) => {
+      const bookingRef = doc(db, 'bookings', params.booking.id);
+      const bookingSnap = await tx.get(bookingRef);
+      if (!bookingSnap.exists()) {
+        throw new Error('Booking not found.');
+      }
+      const liveBooking = bookingSnap.data() as Booking;
+
       tx.set(doc(db, 'payments', paymentId), {
         id: paymentId,
         transactionId: effectiveRef.slice(0, 128),
@@ -474,11 +499,15 @@ export async function submitGuestManualUpiReference(params: {
         updatedAt: serverTimestamp(),
       });
 
-      tx.update(doc(db, 'bookings', params.booking.id), {
-        manualPaymentReference: effectiveRef.slice(0, 160),
-        paymentStatus: 'Pending',
-        updatedAt: serverTimestamp(),
-      });
+      // Firestore rules allow guests to update manualPaymentReference & paymentStatus only while requested/pending.
+      // For balance payments on already-confirmed stays, leave the booking doc untouched until owner approval.
+      if (liveBooking.bookingStatus === 'requested' || liveBooking.bookingStatus === 'pending') {
+        tx.update(bookingRef, {
+          manualPaymentReference: effectiveRef.slice(0, 160),
+          paymentStatus: 'Pending',
+          updatedAt: serverTimestamp(),
+        });
+      }
     });
   } catch (err) {
     handleFirestoreError(err, OperationType.WRITE, `payments/${paymentId}`);
@@ -1005,6 +1034,15 @@ export async function savePlatformSettings(settings: PlatformSettings): Promise<
     await setDoc(doc(db, 'settings', 'public'), {
       ...settings,
       id: 'public',
+      whatsappNumber: (settings.whatsappNumber || '').trim().slice(0, 32),
+      contactEmail: (settings.contactEmail || '').trim().slice(0, 160),
+      ownerDisplayName: (settings.ownerDisplayName || '').trim().slice(0, 120),
+      upiId: (settings.upiId || '').trim().slice(0, 120),
+      upiPayeeName: (settings.upiPayeeName || '').trim().slice(0, 120),
+      upiQrCodeUrl: (settings.upiQrCodeUrl || '').trim().slice(0, 1000),
+      manualPaymentInstructions: (settings.manualPaymentInstructions || '').trim().slice(0, 800),
+      googleAnalyticsId: (settings.googleAnalyticsId || '').trim().slice(0, 40),
+      googleSiteVerification: (settings.googleSiteVerification || '').trim().slice(0, 120),
       updatedAt: serverTimestamp(),
     });
     await writeAuditLog(
@@ -1113,15 +1151,22 @@ export async function recordVerifiedOfflinePayment(params: {
   if (params.amount <= 0) throw new Error('Amount must be greater than zero.');
 
   const paymentId = makeId('pay');
-  const newPaid = Math.min(params.booking.totalPayable, params.booking.amountPaid + params.amount);
-  const newBalance = Math.max(0, params.booking.totalPayable - newPaid);
-  const nextStatus: PaymentStatus = newBalance === 0 ? 'Paid' : 'Partially Paid';
+  const hasTariff = params.booking.totalPayable > 0;
+  const newPaid = hasTariff
+    ? Math.min(params.booking.totalPayable, params.booking.amountPaid + params.amount)
+    : params.booking.amountPaid + params.amount;
+  const newBalance = hasTariff ? Math.max(0, params.booking.totalPayable - newPaid) : 0;
+  const nextStatus: PaymentStatus = hasTariff
+    ? newBalance === 0
+      ? 'Paid'
+      : 'Partially Paid'
+    : 'Partially Paid';
   const nights = enumerateDates(params.booking.checkIn, params.booking.checkOut);
 
   try {
     await runTransaction(db, async (tx) => {
       const locSnap =
-        nextStatus === 'Paid' && newBalance === 0
+        hasTariff && nextStatus === 'Paid' && newBalance === 0
           ? await tx.get(doc(db, 'propertyLocations', params.booking.propertyId))
           : null;
 
@@ -1196,15 +1241,22 @@ export async function recordVerifiedOfflinePayment(params: {
 }
 
 export async function adminVerifyPendingPayment(payment: PaymentRecord, booking: Booking): Promise<void> {
-  const newPaid = Math.min(booking.totalPayable, booking.amountPaid + payment.amount);
-  const newBalance = Math.max(0, booking.totalPayable - newPaid);
-  const nextPayStatus: PaymentStatus = newBalance === 0 ? 'Paid' : 'Partially Paid';
+  const hasTariff = booking.totalPayable > 0;
+  const newPaid = hasTariff
+    ? Math.min(booking.totalPayable, booking.amountPaid + payment.amount)
+    : booking.amountPaid + payment.amount;
+  const newBalance = hasTariff ? Math.max(0, booking.totalPayable - newPaid) : 0;
+  const nextPayStatus: PaymentStatus = hasTariff
+    ? newBalance === 0
+      ? 'Paid'
+      : 'Partially Paid'
+    : 'Partially Paid';
   const nights = enumerateDates(booking.checkIn, booking.checkOut);
 
   try {
     await runTransaction(db, async (tx) => {
       const locSnap =
-        nextPayStatus === 'Paid' && newBalance === 0
+        hasTariff && nextPayStatus === 'Paid' && newBalance === 0
           ? await tx.get(doc(db, 'propertyLocations', booking.propertyId))
           : null;
 

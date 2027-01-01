@@ -367,7 +367,7 @@ export function AdminPage() {
         roomDetails: propRooms.trim(),
         bedrooms: Math.max(0, Number(propBedrooms || 0)),
         bathrooms: Math.max(0, Number(propBathrooms || 0)),
-        maxGuests: Math.max(1, Number(propMaxGuests || 4)),
+        maxGuests: Math.max(1, Math.min(40, Number(propMaxGuests || 4))),
         baseNightlyRate: Math.max(0, Number(propRate || 0)),
         weekendNightlyRate: Math.max(0, Number(propWeekendRate || propRate || 0)),
         cleaningFee: Math.max(0, Number(propCleaningFee || 0)),
@@ -1026,52 +1026,95 @@ export function AdminPage() {
                   onChange={(e) => setPrivExactAddress(e.target.value)}
                   className="h-10 px-3 bg-[#F7F6F2] border border-[#E2DDD3] rounded-lg"
                 />
-                <input
-                  type="number"
-                  placeholder="Base Nightly Rate (₹)"
-                  value={propRate}
-                  onChange={(e) => setPropRate(e.target.value)}
-                  className="h-10 px-3 bg-[#F7F6F2] border border-[#E2DDD3] rounded-lg tabular-nums"
-                />
-                <input
-                  type="number"
-                  placeholder="Weekend Nightly Rate (₹)"
-                  value={propWeekendRate}
-                  onChange={(e) => setPropWeekendRate(e.target.value)}
-                  className="h-10 px-3 bg-[#F7F6F2] border border-[#E2DDD3] rounded-lg tabular-nums"
-                />
-                <input
-                  type="number"
-                  placeholder="Cleaning / Prep Fee (₹)"
-                  value={propCleaningFee}
-                  onChange={(e) => setPropCleaningFee(e.target.value)}
-                  className="h-10 px-3 bg-[#F7F6F2] border border-[#E2DDD3] rounded-lg tabular-nums"
-                />
+                <div>
+                  <label htmlFor="prop-rate" className="block text-[11px] font-medium text-[#525B54] mb-1">
+                    Base Nightly Rate (₹)
+                  </label>
+                  <input
+                    id="prop-rate"
+                    type="number"
+                    min={0}
+                    placeholder="Base Nightly Rate (₹)"
+                    value={propRate}
+                    onChange={(e) => setPropRate(e.target.value)}
+                    className="w-full h-10 px-3 bg-[#F7F6F2] border border-[#E2DDD3] rounded-lg tabular-nums"
+                  />
+                </div>
+                <div>
+                  <label htmlFor="prop-weekend-rate" className="block text-[11px] font-medium text-[#525B54] mb-1">
+                    Weekend Nightly Rate (₹)
+                  </label>
+                  <input
+                    id="prop-weekend-rate"
+                    type="number"
+                    min={0}
+                    placeholder="Weekend Nightly Rate (₹)"
+                    value={propWeekendRate}
+                    onChange={(e) => setPropWeekendRate(e.target.value)}
+                    className="w-full h-10 px-3 bg-[#F7F6F2] border border-[#E2DDD3] rounded-lg tabular-nums"
+                  />
+                </div>
+                <div>
+                  <label htmlFor="prop-cleaning-fee" className="block text-[11px] font-medium text-[#525B54] mb-1">
+                    Cleaning / Prep Fee (₹)
+                  </label>
+                  <input
+                    id="prop-cleaning-fee"
+                    type="number"
+                    min={0}
+                    placeholder="Cleaning / Prep Fee (₹)"
+                    value={propCleaningFee}
+                    onChange={(e) => setPropCleaningFee(e.target.value)}
+                    className="w-full h-10 px-3 bg-[#F7F6F2] border border-[#E2DDD3] rounded-lg tabular-nums"
+                  />
+                </div>
                 <div className="grid grid-cols-3 gap-2">
-                  <input
-                    type="number"
-                    placeholder="Max Guests"
-                    title="Max Guests"
-                    value={propMaxGuests}
-                    onChange={(e) => setPropMaxGuests(e.target.value)}
-                    className="h-10 px-2.5 bg-[#F7F6F2] border border-[#E2DDD3] rounded-lg tabular-nums"
-                  />
-                  <input
-                    type="number"
-                    placeholder="Beds"
-                    title="Bedrooms"
-                    value={propBedrooms}
-                    onChange={(e) => setPropBedrooms(e.target.value)}
-                    className="h-10 px-2.5 bg-[#F7F6F2] border border-[#E2DDD3] rounded-lg tabular-nums"
-                  />
-                  <input
-                    type="number"
-                    placeholder="Baths"
-                    title="Bathrooms"
-                    value={propBathrooms}
-                    onChange={(e) => setPropBathrooms(e.target.value)}
-                    className="h-10 px-2.5 bg-[#F7F6F2] border border-[#E2DDD3] rounded-lg tabular-nums"
-                  />
+                  <div>
+                    <label htmlFor="prop-max-guests" className="block text-[11px] font-medium text-[#525B54] mb-1">
+                      Max Guests
+                    </label>
+                    <input
+                      id="prop-max-guests"
+                      type="number"
+                      min={1}
+                      max={40}
+                      placeholder="Max Guests"
+                      title="Max Guests (1–40)"
+                      value={propMaxGuests}
+                      onChange={(e) => setPropMaxGuests(e.target.value)}
+                      className="w-full h-10 px-2.5 bg-[#F7F6F2] border border-[#E2DDD3] rounded-lg tabular-nums"
+                    />
+                  </div>
+                  <div>
+                    <label htmlFor="prop-beds" className="block text-[11px] font-medium text-[#525B54] mb-1">
+                      Beds
+                    </label>
+                    <input
+                      id="prop-beds"
+                      type="number"
+                      min={0}
+                      placeholder="Beds"
+                      title="Bedrooms"
+                      value={propBedrooms}
+                      onChange={(e) => setPropBedrooms(e.target.value)}
+                      className="w-full h-10 px-2.5 bg-[#F7F6F2] border border-[#E2DDD3] rounded-lg tabular-nums"
+                    />
+                  </div>
+                  <div>
+                    <label htmlFor="prop-baths" className="block text-[11px] font-medium text-[#525B54] mb-1">
+                      Baths
+                    </label>
+                    <input
+                      id="prop-baths"
+                      type="number"
+                      min={0}
+                      placeholder="Baths"
+                      title="Bathrooms"
+                      value={propBathrooms}
+                      onChange={(e) => setPropBathrooms(e.target.value)}
+                      className="w-full h-10 px-2.5 bg-[#F7F6F2] border border-[#E2DDD3] rounded-lg tabular-nums"
+                    />
+                  </div>
                 </div>
                 <div className="grid grid-cols-2 gap-2">
                   <input
@@ -1614,7 +1657,11 @@ export function AdminPage() {
                   />
                   <input
                     type="number"
+                    min={1}
+                    max={40}
                     placeholder="Guests"
+                    title="Number of guests"
+                    aria-label="Number of guests"
                     value={manGuests}
                     onChange={(e) => setManGuests(e.target.value)}
                     className="h-10 px-3 bg-[#F7F6F2] border border-[#E2DDD3] rounded-lg tabular-nums"

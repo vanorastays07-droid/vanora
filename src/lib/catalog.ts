@@ -37,6 +37,7 @@ export const DEFAULT_SETTINGS: PlatformSettings = {
   enableManualPaymentInstructions: false,
   upiId: '',
   upiPayeeName: 'Vanora Stays',
+  upiQrCodeUrl: '',
   manualPaymentInstructions:
     'Complete your reservation request first. Once verified by the host, settle via UPI and submit your 12-digit UTR reference for confirmation.',
   googleAnalyticsId: '',

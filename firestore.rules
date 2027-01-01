@@ -411,7 +411,7 @@ service cloud.firestore {
           'id', 'preBookingTokenAmount', 'fullPaymentDiscount', 'holdExpiryMinutes',
           'fullRefundHoursBeforeCheckIn', 'partialRefundPercent', 'whatsappNumber',
           'contactEmail', 'ownerDisplayName', 'enableManualPaymentInstructions',
-          'upiId', 'upiPayeeName', 'manualPaymentInstructions',
+          'upiId', 'upiPayeeName', 'upiQrCodeUrl', 'manualPaymentInstructions',
           'googleAnalyticsId', 'googleSiteVerification', 'updatedAt'
         ]) &&
         isValidId(data.id) &&
@@ -426,6 +426,7 @@ service cloud.firestore {
         (!('enableManualPaymentInstructions' in data) || data.enableManualPaymentInstructions is bool) &&
         isOptString(data, 'upiId', 120) &&
         isOptString(data, 'upiPayeeName', 120) &&
+        isOptString(data, 'upiQrCodeUrl', 1000) &&
         isOptString(data, 'manualPaymentInstructions', 800) &&
         isOptString(data, 'googleAnalyticsId', 40) &&
         isOptString(data, 'googleSiteVerification', 120) &&

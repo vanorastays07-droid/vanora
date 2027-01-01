@@ -395,6 +395,7 @@
         "enableManualPaymentInstructions": { "type": "boolean" },
         "upiId": { "type": "string", "maxLength": 120 },
         "upiPayeeName": { "type": "string", "maxLength": 120 },
+        "upiQrCodeUrl": { "type": "string", "maxLength": 1000 },
         "manualPaymentInstructions": { "type": "string", "maxLength": 800 },
         "googleAnalyticsId": { "type": "string", "maxLength": 40 },
         "googleSiteVerification": { "type": "string", "maxLength": 120 },

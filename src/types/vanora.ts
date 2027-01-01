@@ -381,6 +381,7 @@ export interface PlatformSettings {
   enableManualPaymentInstructions?: boolean;
   upiId?: string;
   upiPayeeName?: string;
+  upiQrCodeUrl?: string;
   manualPaymentInstructions?: string;
   googleAnalyticsId?: string;
   googleSiteVerification?: string;

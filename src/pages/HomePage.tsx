@@ -21,6 +21,9 @@ export function HomePage() {
   const [totalGuests, setTotalGuests] = useState(2);
   const [adults, setAdults] = useState(2);
   const [children, setChildren] = useState(0);
+  const [totalGuestsInput, setTotalGuestsInput] = useState('2');
+  const [adultsInput, setAdultsInput] = useState('2');
+  const [childrenInput, setChildrenInput] = useState('0');
   const [fullName, setFullName] = useState(user?.displayName || '');
   const [mobile, setMobile] = useState('');
   const [email, setEmail] = useState(user?.email || '');
@@ -50,25 +53,73 @@ export function HomePage() {
     );
   }, [activeProperties, destination]);
 
-  function handleAdultsChange(val: number) {
-    const nextAdults = Math.max(1, val);
+  function handleAdultsChange(raw: string) {
+    const digits = raw.replace(/[^\d]/g, '');
+    setAdultsInput(digits);
+    if (digits === '') return;
+    const nextAdults = Math.max(1, Math.min(40, parseInt(digits, 10) || 1));
     setAdults(nextAdults);
-    setTotalGuests(nextAdults + children);
+    const nextTotal = nextAdults + children;
+    setTotalGuests(nextTotal);
+    setTotalGuestsInput(String(nextTotal));
   }
 
-  function handleChildrenChange(val: number) {
-    const nextChildren = Math.max(0, val);
+  function handleAdultsBlur() {
+    const nextAdults = Math.max(1, Math.min(40, parseInt(adultsInput, 10) || 1));
+    setAdults(nextAdults);
+    setAdultsInput(String(nextAdults));
+    const nextTotal = nextAdults + children;
+    setTotalGuests(nextTotal);
+    setTotalGuestsInput(String(nextTotal));
+  }
+
+  function handleChildrenChange(raw: string) {
+    const digits = raw.replace(/[^\d]/g, '');
+    setChildrenInput(digits);
+    if (digits === '') return;
+    const nextChildren = Math.max(0, Math.min(39, parseInt(digits, 10) || 0));
     setChildren(nextChildren);
-    setTotalGuests(adults + nextChildren);
+    const nextTotal = adults + nextChildren;
+    setTotalGuests(nextTotal);
+    setTotalGuestsInput(String(nextTotal));
   }
 
-  function handleTotalGuestsChange(val: number) {
-    const nextTotal = Math.max(1, val);
+  function handleChildrenBlur() {
+    const nextChildren = Math.max(0, Math.min(39, parseInt(childrenInput, 10) || 0));
+    setChildren(nextChildren);
+    setChildrenInput(String(nextChildren));
+    const nextTotal = adults + nextChildren;
+    setTotalGuests(nextTotal);
+    setTotalGuestsInput(String(nextTotal));
+  }
+
+  function handleTotalGuestsChange(raw: string) {
+    const digits = raw.replace(/[^\d]/g, '');
+    setTotalGuestsInput(digits);
+    if (digits === '') return;
+    const nextTotal = Math.max(1, Math.min(40, parseInt(digits, 10) || 1));
     setTotalGuests(nextTotal);
     if (adults + children !== nextTotal) {
-      const nextAdults = Math.min(adults, nextTotal);
-      setAdults(Math.max(1, nextAdults));
-      setChildren(Math.max(0, nextTotal - Math.max(1, nextAdults)));
+      const nextAdults = Math.max(1, Math.min(adults, nextTotal));
+      const nextChildren = Math.max(0, nextTotal - nextAdults);
+      setAdults(nextAdults);
+      setAdultsInput(String(nextAdults));
+      setChildren(nextChildren);
+      setChildrenInput(String(nextChildren));
+    }
+  }
+
+  function handleTotalGuestsBlur() {
+    const nextTotal = Math.max(1, Math.min(40, parseInt(totalGuestsInput, 10) || 1));
+    setTotalGuests(nextTotal);
+    setTotalGuestsInput(String(nextTotal));
+    if (adults + children !== nextTotal) {
+      const nextAdults = Math.max(1, Math.min(adults, nextTotal));
+      const nextChildren = Math.max(0, nextTotal - nextAdults);
+      setAdults(nextAdults);
+      setAdultsInput(String(nextAdults));
+      setChildren(nextChildren);
+      setChildrenInput(String(nextChildren));
     }
   }
 
@@ -360,11 +411,12 @@ export function HomePage() {
                 </label>
                 <input
                   id="enq-guests"
-                  type="number"
-                  min={1}
-                  max={20}
-                  value={totalGuests}
-                  onChange={(e) => handleTotalGuestsChange(Number(e.target.value))}
+                  type="text"
+                  inputMode="numeric"
+                  pattern="[0-9]*"
+                  value={totalGuestsInput}
+                  onChange={(e) => handleTotalGuestsChange(e.target.value)}
+                  onBlur={handleTotalGuestsBlur}
                   className="w-full h-11 px-3 bg-[#F7F6F2] border border-[#E2DDD3] rounded-lg text-sm tabular-nums"
                 />
               </div>
@@ -375,11 +427,12 @@ export function HomePage() {
                 </label>
                 <input
                   id="enq-adults"
-                  type="number"
-                  min={1}
-                  max={20}
-                  value={adults}
-                  onChange={(e) => handleAdultsChange(Number(e.target.value))}
+                  type="text"
+                  inputMode="numeric"
+                  pattern="[0-9]*"
+                  value={adultsInput}
+                  onChange={(e) => handleAdultsChange(e.target.value)}
+                  onBlur={handleAdultsBlur}
                   className="w-full h-11 px-3 bg-[#F7F6F2] border border-[#E2DDD3] rounded-lg text-sm tabular-nums"
                 />
               </div>
@@ -390,11 +443,12 @@ export function HomePage() {
                 </label>
                 <input
                   id="enq-children"
-                  type="number"
-                  min={0}
-                  max={15}
-                  value={children}
-                  onChange={(e) => handleChildrenChange(Number(e.target.value))}
+                  type="text"
+                  inputMode="numeric"
+                  pattern="[0-9]*"
+                  value={childrenInput}
+                  onChange={(e) => handleChildrenChange(e.target.value)}
+                  onBlur={handleChildrenBlur}
                   className="w-full h-11 px-3 bg-[#F7F6F2] border border-[#E2DDD3] rounded-lg text-sm tabular-nums"
                 />
               </div>

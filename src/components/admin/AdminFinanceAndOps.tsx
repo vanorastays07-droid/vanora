@@ -138,6 +138,8 @@ export function AdminFinanceAndOps({
   const [enableManualUpi, setEnableManualUpi] = useState(Boolean(settings.enableManualPaymentInstructions));
   const [upiId, setUpiId] = useState(settings.upiId || '');
   const [upiPayeeName, setUpiPayeeName] = useState(settings.upiPayeeName || 'Vanora Stays');
+  const [upiQrCodeUrl, setUpiQrCodeUrl] = useState(settings.upiQrCodeUrl || '');
+  const [uploadingQr, setUploadingQr] = useState(false);
   const [manualInstructions, setManualInstructions] = useState(settings.manualPaymentInstructions || '');
   const [gaId, setGaId] = useState(settings.googleAnalyticsId || '');
   const [gscVerification, setGscVerification] = useState(settings.googleSiteVerification || '');
@@ -156,6 +158,7 @@ export function AdminFinanceAndOps({
     setEnableManualUpi(Boolean(settings.enableManualPaymentInstructions));
     setUpiId(settings.upiId || '');
     setUpiPayeeName(settings.upiPayeeName || 'Vanora Stays');
+    setUpiQrCodeUrl(settings.upiQrCodeUrl || '');
     setManualInstructions(settings.manualPaymentInstructions || '');
     setGaId(settings.googleAnalyticsId || '');
     setGscVerification(settings.googleSiteVerification || '');
@@ -255,16 +258,33 @@ export function AdminFinanceAndOps({
         enableManualPaymentInstructions: enableManualUpi,
         upiId: upiId.trim(),
         upiPayeeName: upiPayeeName.trim() || 'Vanora Stays',
+        upiQrCodeUrl: upiQrCodeUrl.trim(),
         manualPaymentInstructions: manualInstructions.trim(),
         googleAnalyticsId: gaId.trim(),
         googleSiteVerification: gscVerification.trim(),
       });
-      setMsg('Platform pricing, UPI fallback, SEO, and contact settings saved.');
+      setMsg('Platform pricing, UPI/QR payment details, SEO, and contact settings saved.');
       await onRefresh();
     } catch (err) {
       setMsg(err instanceof Error ? err.message : 'Unable to save settings.');
     } finally {
       setBusy(false);
+    }
+  }
+
+  async function handleQrCodeUpload(file: File | undefined) {
+    if (!file) return;
+    setUploadingQr(true);
+    setMsg('');
+    try {
+      const url = await uploadFileToStorage('payment-qr', file);
+      setUpiQrCodeUrl(url);
+      setMsg('Payment QR / barcode uploaded. Click "Save Configuration" to publish it to guests.');
+    } catch (err) {
+      const detail = err instanceof Error ? err.message : 'Upload failed';
+      setMsg(`QR upload failed (${detail}). You can paste a direct image URL below instead.`);
+    } finally {
+      setUploadingQr(false);
     }
   }
 
@@ -1225,7 +1245,7 @@ export function AdminFinanceAndOps({
             </div>
           </div>
 
-          {/* Manual UPI Instructions */}
+          {/* Manual UPI & Payment QR / Barcode */}
           <div className="p-4 bg-[#F7F6F2] border border-[#E2DDD3] rounded-lg space-y-3 text-xs">
             <label className="flex items-center gap-2 font-medium text-[#1D231F]">
               <input
@@ -1234,7 +1254,7 @@ export function AdminFinanceAndOps({
                 onChange={(e) => setEnableManualUpi(e.target.checked)}
                 className="accent-[#234232]"
               />
-              Enable Guest Manual UPI Fallback Instructions (shown on confirmation when Razorpay is unconfigured)
+              Enable Manual UPI / QR Code Payment Instructions (shown on booking & confirmation pages)
             </label>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <input
@@ -1252,6 +1272,62 @@ export function AdminFinanceAndOps({
                 className="h-9 px-3 bg-white border border-[#E2DDD3] rounded-lg"
               />
             </div>
+
+            <div className="p-3 bg-white border border-[#E2DDD3] rounded-lg flex flex-col sm:flex-row sm:items-center gap-4">
+              {upiQrCodeUrl.trim() ? (
+                <div className="w-28 h-28 shrink-0 bg-white border border-[#E2DDD3] rounded-lg p-1.5 flex items-center justify-center">
+                  <img
+                    src={upiQrCodeUrl.trim()}
+                    alt="Payment QR / Barcode preview"
+                    className="w-full h-full object-contain"
+                  />
+                </div>
+              ) : (
+                <div className="w-28 h-28 shrink-0 bg-[#F7F6F2] border border-dashed border-[#E2DDD3] rounded-lg flex items-center justify-center text-center text-[11px] text-[#525B54] p-2">
+                  No QR / Barcode uploaded
+                </div>
+              )}
+              <div className="flex-1 space-y-2 min-w-0">
+                <p className="font-semibold text-[#1D231F]">Payment QR Code / Barcode</p>
+                <p className="text-[11px] text-[#525B54]">
+                  Upload your GPay, PhonePe, Paytm, or bank UPI QR code image. Guests will see it during checkout and on their booking page. Remember to click <strong>Save Configuration</strong> afterwards.
+                </p>
+                <div className="flex flex-wrap items-center gap-2">
+                  <label className="inline-flex items-center gap-1.5 h-9 px-3 bg-[#234232] text-white rounded-lg cursor-pointer hover:opacity-95 font-medium">
+                    <ImagePlus className="w-3.5 h-3.5" aria-hidden="true" />
+                    <span>{uploadingQr ? 'Uploading...' : upiQrCodeUrl.trim() ? 'Replace QR / Barcode' : 'Upload QR / Barcode'}</span>
+                    <input
+                      type="file"
+                      accept="image/*"
+                      disabled={uploadingQr}
+                      onChange={(e) => {
+                        handleQrCodeUpload(e.target.files?.[0]);
+                        e.target.value = '';
+                      }}
+                      className="sr-only"
+                    />
+                  </label>
+                  {upiQrCodeUrl.trim() && (
+                    <button
+                      type="button"
+                      onClick={() => setUpiQrCodeUrl('')}
+                      className="inline-flex items-center gap-1 h-9 px-3 border border-red-200 bg-white text-red-700 rounded-lg font-medium hover:bg-red-50"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+                      Remove
+                    </button>
+                  )}
+                </div>
+                <input
+                  type="text"
+                  placeholder="Or paste direct QR / barcode image URL (https://... or /assets/...)"
+                  value={upiQrCodeUrl}
+                  onChange={(e) => setUpiQrCodeUrl(e.target.value)}
+                  className="w-full h-9 px-3 bg-[#F7F6F2] border border-[#E2DDD3] rounded-lg font-mono text-[11px]"
+                />
+              </div>
+            </div>
+
             <textarea
               rows={2}
               placeholder="Manual UPI / bank settlement instructions shown to guests"
